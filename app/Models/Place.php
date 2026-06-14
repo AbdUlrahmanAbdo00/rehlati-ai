@@ -1,0 +1,99 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+
+class Place extends Model
+{
+    use HasFactory;
+
+    protected $fillable = [
+        'name_ar',
+        'name_en',
+        'short_description_ar',
+        'description_ar',
+        'description_en',
+        'governorate',
+        'city',
+        'area_type',
+        'latitude',
+        'longitude',
+        'distance_to_center_km',
+        'category',
+        'sub_category',
+        'cultural_vibe',
+        'budget_tier',
+        'average_budget_syp_min',
+        'average_budget_syp_max',
+        'duration_min_minutes',
+        'duration_max_minutes',
+        'best_seasons',
+        'best_time_of_day',
+        'physical_difficulty',
+        'ai_recommendation_triggers',
+        'global_counterpart',
+        'has_live_events',
+        'popularity_score',
+        'status',
+        'added_by',
+    ];
+
+    protected $casts = [
+        'latitude'        => 'decimal:8',
+        'longitude'       => 'decimal:8',
+        'best_seasons'    => 'array',
+        'has_live_events' => 'boolean',
+    ];
+
+    public function images()
+    {
+        return $this->hasMany(PlaceImage::class)->orderBy('photo_order')->orderByDesc('is_main_image');
+    }
+
+    public function tags()
+    {
+        return $this->hasMany(PlaceTag::class);
+    }
+
+    public function demographics()
+    {
+        return $this->hasOne(PlaceDemographic::class);
+    }
+
+    public function openingHours()
+    {
+        return $this->hasMany(OpeningHour::class);
+    }
+
+    public function distancesFrom()
+    {
+        return $this->hasMany(PlaceDistance::class, 'place_a_id');
+    }
+
+    public function ratings()
+    {
+        return $this->hasMany(PlaceRating::class);
+    }
+
+    public function reels()
+    {
+        return $this->hasMany(PlaceReel::class)->orderByDesc('likes_count');
+    }
+
+    public function aiTips()
+    {
+        return $this->hasOne(PlaceAiTip::class);
+    }
+
+    public function addedBy()
+    {
+        return $this->belongsTo(User::class, 'added_by');
+    }
+
+    public function averageRating(): float
+    {
+        return round($this->ratings()->avg('rating') ?? 0, 1);
+    }
+}
