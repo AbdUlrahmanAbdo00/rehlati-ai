@@ -31,4 +31,13 @@ return [
         'region' => env('AWS_DEFAULT_REGION', 'us-east-1'),
     ],
 
+    'resend' => [
+        'key' => env('RESEND_KEY'),
+    ],
+
+    'ultramsg' => [
+        'instance' => env('ULTRAMSG_INSTANCE'),
+        'token'    => env('ULTRAMSG_TOKEN'),
+    ],
+
 ];

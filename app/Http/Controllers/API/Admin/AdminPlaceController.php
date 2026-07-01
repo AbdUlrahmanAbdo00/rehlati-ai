@@ -19,47 +19,74 @@ use OpenApi\Annotations as OA;
  *     description="Admin-only place endpoints"
  * )
  */
-    *     @OA\RequestBody(
-    *         required=true,
-    *         @OA\JsonContent(
-    *             required={"title","location_lat","location_lng","city"},
-    *             @OA\Property(property="title", type="string", example="Pyramids of Giza"),
-    *             @OA\Property(property="description", type="string", example="Historic landmark"),
-    *             @OA\Property(property="location_lat", type="number", format="float", example=29.9792),
-    *             @OA\Property(property="location_lng", type="number", format="float", example=31.1342),
-    *             @OA\Property(property="city", type="string", example="Giza"),
-    *             @OA\Property(property="images", type="array", @OA\Items(type="string", format="binary"))
-    *         )
-    *     ),
 class AdminPlaceController extends Controller
 {
     public function __construct(private readonly ImageUploadService $imageUploadService)
     {
     }
 
+    /**
+     * @OA\Post(
+     *     path="/admin/places",
+     *     tags={"Admin Places"},
+     *     summary="Create an approved place directly",
+     *     description="Admin-only. Creates a place with status Approved, bypassing the review queue.",
+     *     security={{"bearerAuth":{}}},
+     *     @OA\RequestBody(
+     *         required=true,
+     *         @OA\MediaType(
+     *             mediaType="multipart/form-data",
+     *             @OA\Schema(
+     *                 required={"name_ar","latitude","longitude","city","governorate","category"},
+     *                 @OA\Property(property="name_ar", type="string", example="متحف إدلب الوطني"),
+     *                 @OA\Property(property="name_en", type="string", nullable=true, example="Idlib National Museum"),
+     *                 @OA\Property(property="description_ar", type="string", nullable=true),
+     *                 @OA\Property(property="latitude", type="number", format="float", example=35.9306),
+     *                 @OA\Property(property="longitude", type="number", format="float", example=36.6336),
+     *                 @OA\Property(property="governorate", type="string", example="Idlib"),
+     *                 @OA\Property(property="city", type="string", example="Idlib City"),
+     *                 @OA\Property(property="category", type="string", enum={"Historical","Religious","Nature","Cultural_Hub","Culinary","Entertainment","Lifestyle","Accommodation"}),
+     *                 @OA\Property(property="images[]", type="array",
+     *                     @OA\Items(type="string", format="binary"),
+     *                     description="Optional images (jpg, png, webp, avif — max 5 MB each)")
+     *             )
+     *         )
+     *     ),
+     *     @OA\Response(response=201, description="Place created and approved"),
+     *     @OA\Response(response=401, description="Unauthenticated"),
+     *     @OA\Response(response=403, description="Forbidden — not an admin"),
+     *     @OA\Response(response=422, description="Validation error")
+     * )
+     */
     public function store(Request $request): JsonResponse
     {
         $data = $request->validate([
-            'title' => ['required', 'string', 'max:255'],
-            'description' => ['nullable', 'string'],
-            'location_lat' => ['required', 'numeric'],
-            'location_lng' => ['required', 'numeric'],
-            'city' => ['required', 'string', 'max:255'],
-            'images' => ['nullable', 'array'],
-            'images.*' => ['file', 'image', 'mimes:jpg,jpeg,png,webp,avif', 'max:5120'],
+            'name_ar'        => ['required', 'string', 'max:255'],
+            'name_en'        => ['nullable', 'string', 'max:255'],
+            'description_ar' => ['nullable', 'string'],
+            'latitude'       => ['required', 'numeric', 'between:-90,90'],
+            'longitude'      => ['required', 'numeric', 'between:-180,180'],
+            'governorate'    => ['required', 'string', 'max:100'],
+            'city'           => ['required', 'string', 'max:100'],
+            'category'       => ['required', 'string', 'in:Historical,Religious,Nature,Cultural_Hub,Culinary,Entertainment,Lifestyle,Accommodation'],
+            'images'         => ['nullable', 'array'],
+            'images.*'       => ['file', 'image', 'mimes:jpg,jpeg,png,webp,avif', 'max:5120'],
         ]);
 
         $imageFiles = $request->file('images', []);
 
         $place = DB::transaction(function () use ($data, $imageFiles): Place {
             $place = Place::create([
-                'title' => $data['title'],
-                'description' => $data['description'] ?? null,
-                'location_lat' => $data['location_lat'],
-                'location_lng' => $data['location_lng'],
-                'city' => $data['city'],
-                'status' => 'Approved',
-                'added_by' => null,
+                'name_ar'        => $data['name_ar'],
+                'name_en'        => $data['name_en'] ?? $data['name_ar'],
+                'description_ar' => $data['description_ar'] ?? null,
+                'latitude'       => $data['latitude'],
+                'longitude'      => $data['longitude'],
+                'governorate'    => $data['governorate'],
+                'city'           => $data['city'],
+                'category'       => $data['category'],
+                'status'         => 'Approved',
+                'added_by'       => auth('api')->id(),
             ]);
 
             foreach (array_values($imageFiles) as $index => $imageFile) {
@@ -136,11 +163,12 @@ class AdminPlaceController extends Controller
      *     @OA\RequestBody(
      *         required=true,
      *         @OA\JsonContent(
-     *             @OA\Property(property="title", type="string", example="Updated title"),
-     *             @OA\Property(property="description", type="string", example="Updated description"),
-     *             @OA\Property(property="location_lat", type="number", format="float", example=30.05),
-     *             @OA\Property(property="location_lng", type="number", format="float", example=31.24),
-     *             @OA\Property(property="city", type="string", example="Giza"),
+     *             @OA\Property(property="name_ar", type="string", example="الاسم المحدَّث"),
+     *             @OA\Property(property="name_en", type="string", example="Updated name"),
+     *             @OA\Property(property="description_ar", type="string", example="وصف محدَّث"),
+     *             @OA\Property(property="latitude", type="number", format="float", example=35.93),
+     *             @OA\Property(property="longitude", type="number", format="float", example=36.63),
+     *             @OA\Property(property="city", type="string", example="Idlib City"),
      *             @OA\Property(property="images", type="array", @OA\Items(type="string", format="binary")),
      *             @OA\Property(property="delete_image_ids", type="array", @OA\Items(type="integer", example=3))
      *         )
@@ -155,13 +183,15 @@ class AdminPlaceController extends Controller
     public function update(Request $request, int $id): JsonResponse
     {
         $data = $request->validate([
-            'title' => ['sometimes', 'string', 'max:255'],
-            'description' => ['sometimes', 'nullable', 'string'],
-            'location_lat' => ['sometimes', 'numeric'],
-            'location_lng' => ['sometimes', 'numeric'],
-            'city' => ['sometimes', 'string', 'max:255'],
-            'images' => ['nullable', 'array'],
-            'images.*' => ['file', 'image', 'mimes:jpg,jpeg,png,webp,avif', 'max:5120'],
+            'name_ar'          => ['sometimes', 'string', 'max:255'],
+            'name_en'          => ['sometimes', 'nullable', 'string', 'max:255'],
+            'description_ar'   => ['sometimes', 'nullable', 'string'],
+            'latitude'         => ['sometimes', 'numeric', 'between:-90,90'],
+            'longitude'        => ['sometimes', 'numeric', 'between:-180,180'],
+            'city'             => ['sometimes', 'string', 'max:100'],
+            'governorate'      => ['sometimes', 'string', 'max:100'],
+            'images'           => ['nullable', 'array'],
+            'images.*'         => ['file', 'image', 'mimes:jpg,jpeg,png,webp,avif', 'max:5120'],
             'delete_image_ids' => ['nullable', 'array'],
             'delete_image_ids.*' => ['integer'],
         ]);
@@ -170,11 +200,13 @@ class AdminPlaceController extends Controller
             $place = Place::query()->with('images')->findOrFail($id);
 
             $place->fill(array_filter([
-                'title' => $data['title'] ?? null,
-                'description' => $data['description'] ?? null,
-                'location_lat' => $data['location_lat'] ?? null,
-                'location_lng' => $data['location_lng'] ?? null,
-                'city' => $data['city'] ?? null,
+                'name_ar'        => $data['name_ar']        ?? null,
+                'name_en'        => $data['name_en']        ?? null,
+                'description_ar' => $data['description_ar'] ?? null,
+                'latitude'       => $data['latitude']       ?? null,
+                'longitude'      => $data['longitude']      ?? null,
+                'city'           => $data['city']           ?? null,
+                'governorate'    => $data['governorate']    ?? null,
             ], static fn ($value) => $value !== null))->save();
 
             $deleteImageIds = $data['delete_image_ids'] ?? [];

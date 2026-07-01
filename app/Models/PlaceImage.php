@@ -10,11 +10,10 @@ class PlaceImage extends Model
     use HasFactory;
 
     protected $fillable = [
-        'place_id',
-        'image_url',
-        'is_main_image',
-        'photo_order',
-        'photo_source',
+        'place_id', 'image_url', 'is_main_image',
+        'photo_order', 'photo_source',
+        'photo_name', 'width', 'height',
+        'wikimedia_url', 'wikimedia_attribution',
     ];
 
     protected $casts = [

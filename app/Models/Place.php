@@ -10,41 +10,33 @@ class Place extends Model
     use HasFactory;
 
     protected $fillable = [
-        'name_ar',
-        'name_en',
-        'short_description_ar',
-        'description_ar',
-        'description_en',
-        'governorate',
-        'city',
-        'area_type',
-        'latitude',
-        'longitude',
-        'distance_to_center_km',
-        'category',
-        'sub_category',
-        'cultural_vibe',
-        'budget_tier',
-        'average_budget_syp_min',
-        'average_budget_syp_max',
-        'duration_min_minutes',
-        'duration_max_minutes',
-        'best_seasons',
-        'best_time_of_day',
-        'physical_difficulty',
-        'ai_recommendation_triggers',
-        'global_counterpart',
-        'has_live_events',
-        'popularity_score',
-        'status',
-        'added_by',
+        'name_ar', 'name_en', 'short_description_ar',
+        'description_ar', 'description_en',
+        'governorate', 'city', 'area_type',
+        'latitude', 'longitude', 'distance_to_center_km',
+        'category', 'sub_category', 'sub_category_ar',
+        'cultural_vibe', 'budget_tier',
+        'average_budget_syp_min', 'average_budget_syp_max',
+        'duration_min_minutes', 'duration_max_minutes',
+        'best_seasons', 'best_time_of_day', 'physical_difficulty',
+        'ai_recommendation_triggers', 'global_counterpart',
+        'has_live_events', 'outdoor_seating', 'has_restroom',
+        'popularity_score', 'safety_status', 'status', 'added_by',
+        'scores', 'group_suitability', 'ai_recommendation_reason',
+        'google_place_id', 'google_rating', 'google_reviews_count',
+        'phone', 'website', 'google_types',
     ];
 
     protected $casts = [
-        'latitude'        => 'decimal:8',
-        'longitude'       => 'decimal:8',
-        'best_seasons'    => 'array',
-        'has_live_events' => 'boolean',
+        'latitude'          => 'decimal:8',
+        'longitude'         => 'decimal:8',
+        'best_seasons'      => 'array',
+        'has_live_events'   => 'boolean',
+        'outdoor_seating'   => 'boolean',
+        'has_restroom'      => 'boolean',
+        'scores'            => 'array',
+        'group_suitability' => 'array',
+        'google_types'      => 'array',
     ];
 
     public function images()
@@ -90,6 +82,11 @@ class Place extends Model
     public function addedBy()
     {
         return $this->belongsTo(User::class, 'added_by');
+    }
+
+    public function rawReviews()
+    {
+        return $this->hasMany(PlaceRawReview::class);
     }
 
     public function averageRating(): float

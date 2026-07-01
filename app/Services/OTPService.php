@@ -5,63 +5,91 @@ namespace App\Services;
 use App\Models\User;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
+use Resend;
 
 class OTPService
 {
     public function generateOtpCode(int $length = 6): string
     {
         $length = max(4, min(6, $length));
-        $minimum = 10 ** ($length - 1);
-        $maximum = (10 ** $length) - 1;
 
-        return (string) random_int($minimum, $maximum);
+        return (string) random_int(10 ** ($length - 1), (10 ** $length) - 1);
     }
 
     public function createAndSend(User $user): array
     {
-        $channel = $this->resolveChannel($user);
-        $otpCode = $this->generateOtpCode();
+        $channel   = $this->resolveChannel($user);
+        $otpCode   = $this->generateOtpCode();
         $expiresAt = Carbon::now()->addMinutes(5);
 
         DB::table('verification_tokens')->insert([
-            'user_id' => $user->id,
-            'otp_code' => $otpCode,
-            'channel' => $channel,
+            'user_id'    => $user->id,
+            'otp_code'   => $otpCode,
+            'channel'    => $channel,
             'expires_at' => $expiresAt,
-            'is_used' => false,
+            'is_used'    => false,
         ]);
 
-        $this->sendStub($user, $otpCode, $channel, $expiresAt);
+        $channel === 'Email'
+            ? $this->sendEmail($user, $otpCode, $expiresAt)
+            : $this->sendWhatsApp($user->phone_number, $otpCode, $expiresAt);
 
         return [
-            'channel' => $channel,
+            'channel'    => $channel,
             'expires_at' => $expiresAt->toIso8601String(),
         ];
     }
 
-    private function resolveChannel(User $user): string
+    // ── Email ──────────────────────────────────────────────────────────────
+
+    private function sendEmail(User $user, string $otpCode, Carbon $expiresAt): void
     {
-        return !empty($user->email) ? 'Email' : 'WhatsApp';
+        $resend = Resend::client(config('services.resend.key'));
+
+        $resend->emails->send([
+            'from'    => config('mail.from.address'),
+            'to'      => $user->email,
+            'subject' => 'رمز التحقق — رحلاتي',
+            'html'    => view('mail.otp-html', [
+                'otpCode'   => $otpCode,
+                'expiresAt' => $expiresAt,
+            ])->render(),
+        ]);
     }
 
-    private function sendStub(User $user, string $otpCode, string $channel, Carbon $expiresAt): void
+    // ── WhatsApp via UltraMsg ──────────────────────────────────────────────
+
+    private function sendWhatsApp(string $phone, string $otpCode, Carbon $expiresAt): void
     {
-        if ($channel === 'Email') {
-            logger()->info('OTP email dispatched.', [
-                'user_id' => $user->id,
-                'email' => $user->email,
-                'otp_code' => $otpCode,
-                'expires_at' => $expiresAt->toDateTimeString(),
+        $instance = config('services.ultramsg.instance');
+        $token    = config('services.ultramsg.token');
+
+        $body = "رمز التحقق في تطبيق رحلاتي: *{$otpCode}*\n"
+              . "ينتهي الرمز في {$expiresAt->format('H:i')}.\n"
+              . "لا تشارك الرمز مع أحد.";
+
+        $response = Http::asForm()->post(
+            "https://api.ultramsg.com/{$instance}/messages/chat",
+            [
+                'token' => $token,
+                'to'    => $phone,
+                'body'  => $body,
+            ]
+        );
+
+        if (! $response->successful()) {
+            Log::error('UltraMsg WhatsApp send failed', [
+                'phone'  => $phone,
+                'status' => $response->status(),
+                'body'   => $response->body(),
             ]);
-
-            return;
         }
+    }
 
-        logger()->info('OTP WhatsApp message dispatched.', [
-            'user_id' => $user->id,
-            'phone_number' => $user->phone_number,
-            'otp_code' => $otpCode,
-            'expires_at' => $expiresAt->toDateTimeString(),
-        ]);
+    private function resolveChannel(User $user): string
+    {
+        return ! empty($user->email) ? 'Email' : 'WhatsApp';
     }
 }
