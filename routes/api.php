@@ -6,6 +6,8 @@ use App\Http\Controllers\API\GovernorateController;
 use App\Http\Controllers\API\PlaceController;
 use App\Http\Controllers\API\RecommendationController;
 use App\Http\Controllers\API\UserPreferenceController;
+use App\Http\Controllers\API\ProfileController;
+use App\Http\Controllers\API\FavoriteController;
 use Illuminate\Support\Facades\Route;
 
 // ── Authentication ─────────────────────────────────────────────────────────
@@ -26,12 +28,28 @@ Route::get('recommendations', [RecommendationController::class, 'index']);
 
 // ── Authenticated user ─────────────────────────────────────────────────────
 Route::middleware('auth:api')->group(function (): void {
+
     Route::post('places', [PlaceController::class, 'store']);
 
     Route::prefix('preferences')->group(function (): void {
         Route::get('/',  [UserPreferenceController::class, 'show']);
         Route::post('/', [UserPreferenceController::class, 'upsert']);
     });
+
+    // Profile
+    Route::get('profile', [ProfileController::class, 'show']);
+    Route::put('profile', [ProfileController::class, 'update']);
+
+    // JWT
+    Route::post('auth/logout', [AuthController::class, 'logout']);
+    Route::post('auth/refresh', [AuthController::class, 'refresh']);
+
+    // Favorites
+    Route::get('favorites', [FavoriteController::class, 'index']);
+    Route::post('favorites/{placeId}', [FavoriteController::class, 'store'])->whereNumber('placeId');
+    Route::delete('favorites/{placeId}', [FavoriteController::class, 'destroy'])->whereNumber('placeId');
+
+    
 });
 
 // ── Admin ──────────────────────────────────────────────────────────────────
@@ -43,3 +61,7 @@ Route::prefix('admin')
         Route::patch('places/{id}/approve',      [AdminPlaceController::class, 'approve'])->whereNumber('id');
         Route::patch('places/{id}',              [AdminPlaceController::class, 'update'])->whereNumber('id');
     });
+
+
+
+

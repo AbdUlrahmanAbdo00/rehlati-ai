@@ -93,4 +93,6 @@ class Place extends Model
     {
         return round($this->ratings()->avg('rating') ?? 0, 1);
     }
+
+    
 }

@@ -15,4 +15,6 @@ class PlaceTag extends Model
     {
         return $this->belongsTo(Place::class);
     }
+
+
 }

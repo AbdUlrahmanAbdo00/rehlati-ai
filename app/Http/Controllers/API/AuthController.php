@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Tymon\JWTAuth\Facades\JWTAuth;
 
+
 use OpenApi\Annotations as OA;
 
 /**
@@ -265,5 +266,25 @@ class AuthController extends Controller
                 }
             })
             ->first();
+    }
+
+    public function refresh()
+    {
+        return response()->json([
+            'success' => true,
+            'token' => auth()->refresh(),
+            'token_type' => 'bearer',
+            'expires_in' => auth()->factory()->getTTL() * 60,
+        ]);
+    }
+
+    public function logout()
+    {
+        auth()->logout();
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Logged out successfully.'
+        ]);
     }
 }
