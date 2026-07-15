@@ -8,6 +8,8 @@ use App\Http\Controllers\API\RecommendationController;
 use App\Http\Controllers\API\UserPreferenceController;
 use App\Http\Controllers\API\ProfileController;
 use App\Http\Controllers\API\FavoriteController;
+use App\Http\Controllers\API\ChatSessionController;
+use App\Http\Controllers\API\ChatMessageController;
 use Illuminate\Support\Facades\Route;
 
 // ── Authentication ─────────────────────────────────────────────────────────
@@ -49,7 +51,13 @@ Route::middleware('auth:api')->group(function (): void {
     Route::post('favorites/{placeId}', [FavoriteController::class, 'store'])->whereNumber('placeId');
     Route::delete('favorites/{placeId}', [FavoriteController::class, 'destroy'])->whereNumber('placeId');
 
-    
+    // Chat Sessions & AI Assistant
+    Route::get('chat-sessions', [ChatSessionController::class, 'index']);
+    Route::post('chat-sessions', [ChatSessionController::class, 'store']);
+    Route::get('chat-sessions/{session}', [ChatSessionController::class, 'show'])->whereNumber('session');
+    Route::delete('chat-sessions/{session}', [ChatSessionController::class, 'destroy'])->whereNumber('session');
+    Route::get('chat-sessions/{session}/messages', [ChatMessageController::class, 'index'])->whereNumber('session');
+    Route::post('chat-sessions/{session}/messages', [ChatMessageController::class, 'store'])->whereNumber('session');
 });
 
 // ── Admin ──────────────────────────────────────────────────────────────────

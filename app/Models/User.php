@@ -79,5 +79,8 @@ class User extends Authenticatable implements JWTSubject
         return $this->hasMany(PlaceRating::class);
     }
 
-
+    public function chatSessions()
+    {
+        return $this->hasMany(ChatSession::class);
+    }
 }

@@ -26,33 +26,57 @@
                         "multipart/form-data": {
                             "schema": {
                                 "required": [
-                                    "title",
-                                    "location_lat",
-                                    "location_lng",
-                                    "city"
+                                    "name_ar",
+                                    "latitude",
+                                    "longitude",
+                                    "city",
+                                    "governorate",
+                                    "category"
                                 ],
                                 "properties": {
-                                    "title": {
+                                    "name_ar": {
                                         "type": "string",
                                         "example": "متحف إدلب الوطني"
                                     },
-                                    "description": {
+                                    "name_en": {
+                                        "type": "string",
+                                        "example": "Idlib National Museum",
+                                        "nullable": true
+                                    },
+                                    "description_ar": {
                                         "type": "string",
                                         "nullable": true
                                     },
-                                    "location_lat": {
+                                    "latitude": {
                                         "type": "number",
                                         "format": "float",
                                         "example": 35.9306
                                     },
-                                    "location_lng": {
+                                    "longitude": {
                                         "type": "number",
                                         "format": "float",
                                         "example": 36.6336
                                     },
+                                    "governorate": {
+                                        "type": "string",
+                                        "example": "Idlib"
+                                    },
                                     "city": {
                                         "type": "string",
                                         "example": "Idlib City"
+                                    },
+                                    "category": {
+                                        "type": "string",
+                                        "enum": [
+                                            "Historical",
+                                            "Religious",
+                                            "Nature",
+                                            "Cultural_Hub",
+                                            "Culinary",
+                                            "Entertainment",
+                                            "Lifestyle",
+                                            "Accommodation"
+                                        ]
                                     },
                                     "images[]": {
                                         "description": "Optional images (jpg, png, webp, avif — max 5 MB each)",
@@ -188,27 +212,31 @@
                         "application/json": {
                             "schema": {
                                 "properties": {
-                                    "title": {
+                                    "name_ar": {
                                         "type": "string",
-                                        "example": "Updated title"
+                                        "example": "الاسم المحدَّث"
                                     },
-                                    "description": {
+                                    "name_en": {
                                         "type": "string",
-                                        "example": "Updated description"
+                                        "example": "Updated name"
                                     },
-                                    "location_lat": {
+                                    "description_ar": {
+                                        "type": "string",
+                                        "example": "وصف محدَّث"
+                                    },
+                                    "latitude": {
                                         "type": "number",
                                         "format": "float",
-                                        "example": 30.05
+                                        "example": 35.93
                                     },
-                                    "location_lng": {
+                                    "longitude": {
                                         "type": "number",
                                         "format": "float",
-                                        "example": 31.24
+                                        "example": 36.63
                                     },
                                     "city": {
                                         "type": "string",
-                                        "example": "Giza"
+                                        "example": "Idlib City"
                                     },
                                     "images": {
                                         "type": "array",
@@ -497,6 +525,430 @@
                     },
                     "401": {
                         "description": "Unauthenticated"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/chat-sessions/{id}/messages": {
+            "get": {
+                "tags": [
+                    "Chat Messages"
+                ],
+                "summary": "List chat messages",
+                "description": "Returns paginated messages for a chat session ordered by creation time ascending.",
+                "operationId": "ab1f813fff1caefe03ae14fe595f6a66",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "description": "Chat session ID",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "example": 1
+                        }
+                    },
+                    {
+                        "name": "page",
+                        "in": "query",
+                        "description": "Page number",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "example": 1
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Paginated chat messages",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "type": "object"
+                                            }
+                                        },
+                                        "links": {
+                                            "type": "object"
+                                        },
+                                        "meta": {
+                                            "type": "object"
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthenticated"
+                    },
+                    "403": {
+                        "description": "Forbidden"
+                    },
+                    "404": {
+                        "description": "Not found"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            },
+            "post": {
+                "tags": [
+                    "Chat Messages"
+                ],
+                "summary": "Send a chat message",
+                "description": "Stores the user message, generates an AI assistant reply, and returns the assistant response.",
+                "operationId": "a6878316aaa1a78a39389da17844e8ea",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "description": "Chat session ID",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "example": 1
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "required": [
+                                    "content"
+                                ],
+                                "properties": {
+                                    "content": {
+                                        "type": "string",
+                                        "example": "ما هي أفضل الأماكن في دمشق؟"
+                                    },
+                                    "place_id": {
+                                        "type": "integer",
+                                        "example": 1,
+                                        "nullable": true
+                                    },
+                                    "itinerary_id": {
+                                        "type": "integer",
+                                        "example": 1,
+                                        "nullable": true
+                                    },
+                                    "metadata": {
+                                        "type": "object",
+                                        "nullable": true
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "Assistant reply generated",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "properties": {
+                                                "user_message": {
+                                                    "type": "object"
+                                                },
+                                                "assistant_message": {
+                                                    "type": "object"
+                                                }
+                                            },
+                                            "type": "object"
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthenticated"
+                    },
+                    "403": {
+                        "description": "Forbidden"
+                    },
+                    "404": {
+                        "description": "Not found"
+                    },
+                    "422": {
+                        "description": "Validation error"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/chat-sessions": {
+            "get": {
+                "tags": [
+                    "Chat Sessions"
+                ],
+                "summary": "List chat sessions",
+                "description": "Returns the authenticated user's chat sessions ordered by most recent activity.",
+                "operationId": "1324dc598c4cb14aadebf854d78f3b9b",
+                "responses": {
+                    "200": {
+                        "description": "Chat sessions list",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "properties": {
+                                                    "id": {
+                                                        "type": "integer",
+                                                        "example": 1
+                                                    },
+                                                    "user_id": {
+                                                        "type": "integer",
+                                                        "example": 1
+                                                    },
+                                                    "title": {
+                                                        "type": "string",
+                                                        "example": "New Chat"
+                                                    },
+                                                    "language": {
+                                                        "type": "string",
+                                                        "example": "ar"
+                                                    },
+                                                    "status": {
+                                                        "type": "string",
+                                                        "example": "active"
+                                                    },
+                                                    "source": {
+                                                        "type": "string",
+                                                        "example": "mobile",
+                                                        "nullable": true
+                                                    },
+                                                    "last_message_at": {
+                                                        "type": "string",
+                                                        "format": "date-time",
+                                                        "nullable": true
+                                                    },
+                                                    "messages_count": {
+                                                        "type": "integer",
+                                                        "example": 0
+                                                    },
+                                                    "metadata": {
+                                                        "type": "object",
+                                                        "nullable": true
+                                                    },
+                                                    "created_at": {
+                                                        "type": "string",
+                                                        "format": "date-time"
+                                                    },
+                                                    "updated_at": {
+                                                        "type": "string",
+                                                        "format": "date-time"
+                                                    }
+                                                },
+                                                "type": "object"
+                                            }
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthenticated"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            },
+            "post": {
+                "tags": [
+                    "Chat Sessions"
+                ],
+                "summary": "Create a chat session",
+                "description": "Creates a new chat session for the authenticated user.",
+                "operationId": "4e454d04bb175392dff8d85f2c56c92a",
+                "requestBody": {
+                    "required": false,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "properties": {
+                                    "title": {
+                                        "type": "string",
+                                        "example": "رحلة إلى دمشق",
+                                        "nullable": true
+                                    },
+                                    "language": {
+                                        "type": "string",
+                                        "example": "ar"
+                                    },
+                                    "source": {
+                                        "type": "string",
+                                        "example": "mobile",
+                                        "nullable": true
+                                    },
+                                    "metadata": {
+                                        "type": "object",
+                                        "nullable": true
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "Chat session created",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "type": "object"
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthenticated"
+                    },
+                    "422": {
+                        "description": "Validation error"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/chat-sessions/{id}": {
+            "get": {
+                "tags": [
+                    "Chat Sessions"
+                ],
+                "summary": "Get a chat session",
+                "description": "Returns a single chat session without its messages.",
+                "operationId": "ba8df38fe2d8f54a69d3112a3ced93dc",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "description": "Chat session ID",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "example": 1
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Chat session details",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "type": "object"
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthenticated"
+                    },
+                    "403": {
+                        "description": "Forbidden"
+                    },
+                    "404": {
+                        "description": "Not found"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            },
+            "delete": {
+                "tags": [
+                    "Chat Sessions"
+                ],
+                "summary": "Delete a chat session",
+                "description": "Deletes a chat session and all of its messages.",
+                "operationId": "5174e08a33f8226664748589c2206082",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "description": "Chat session ID",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "example": 1
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Chat session deleted",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "message": {
+                                            "type": "string",
+                                            "example": "تم حذف الجلسة."
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthenticated"
+                    },
+                    "403": {
+                        "description": "Forbidden"
+                    },
+                    "404": {
+                        "description": "Not found"
                     }
                 },
                 "security": [
@@ -1288,6 +1740,14 @@
         {
             "name": "Auth",
             "description": "Authentication endpoints"
+        },
+        {
+            "name": "Chat Messages",
+            "description": "Send and retrieve messages within a chat session"
+        },
+        {
+            "name": "Chat Sessions",
+            "description": "Manage AI chat sessions for the authenticated user"
         },
         {
             "name": "Governorates",
