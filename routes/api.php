@@ -10,6 +10,7 @@ use App\Http\Controllers\API\ProfileController;
 use App\Http\Controllers\API\FavoriteController;
 use App\Http\Controllers\API\ChatSessionController;
 use App\Http\Controllers\API\ChatMessageController;
+use App\Http\Controllers\API\PlanController;
 use Illuminate\Support\Facades\Route;
 
 // ── Authentication ─────────────────────────────────────────────────────────
@@ -58,6 +59,16 @@ Route::middleware('auth:api')->group(function (): void {
     Route::delete('chat-sessions/{session}', [ChatSessionController::class, 'destroy'])->whereNumber('session');
     Route::get('chat-sessions/{session}/messages', [ChatMessageController::class, 'index'])->whereNumber('session');
     Route::post('chat-sessions/{session}/messages', [ChatMessageController::class, 'store'])->whereNumber('session');
+
+    // Personal travel plans (itineraries) — not tours/bookings
+    Route::get('plans', [PlanController::class, 'index']);
+    Route::post('plans', [PlanController::class, 'store']);
+    Route::get('plans/{plan}', [PlanController::class, 'show'])->whereNumber('plan');
+    Route::put('plans/{plan}', [PlanController::class, 'update'])->whereNumber('plan');
+    Route::delete('plans/{plan}', [PlanController::class, 'destroy'])->whereNumber('plan');
+    Route::post('plans/{plan}/duplicate', [PlanController::class, 'duplicate'])->whereNumber('plan');
+    Route::post('plans/{plan}/share', [PlanController::class, 'share'])->whereNumber('plan');
+    Route::get('plans/{plan}/export/pdf', [PlanController::class, 'exportPdf'])->whereNumber('plan');
 });
 
 // ── Admin ──────────────────────────────────────────────────────────────────

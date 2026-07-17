@@ -14,6 +14,7 @@ class AuthServiceProvider extends ServiceProvider
      */
     protected $policies = [
         \App\Models\ChatSession::class => \App\Policies\ChatSessionPolicy::class,
+        \App\Models\Itinerary::class   => \App\Policies\PlanPolicy::class,
     ];
 
     /**

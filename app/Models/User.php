@@ -69,6 +69,12 @@ class User extends Authenticatable implements JWTSubject
         return $this->hasMany(Itinerary::class);
     }
 
+    /** Alias for itineraries — personal travel plans API. */
+    public function plans()
+    {
+        return $this->itineraries();
+    }
+
     public function interactions()
     {
         return $this->hasMany(UserInteraction::class);
