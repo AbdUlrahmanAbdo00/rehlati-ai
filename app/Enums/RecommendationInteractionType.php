@@ -12,10 +12,12 @@ enum RecommendationInteractionType: string
     case Search = 'search';
     case Share = 'share';
     case ItineraryAdd = 'itinerary_add';
+    case ItineraryRemove = 'itinerary_remove';
     case FavoriteAdd = 'favorite_add';
     case FavoriteRemove = 'favorite_remove';
     case ReviewCreate = 'review_create';
     case RatingCreate = 'rating_create';
+    case NotInterested = 'not_interested';
 
     public static function values(): array
     {
@@ -29,19 +31,8 @@ enum RecommendationInteractionType: string
 
     public static function defaultWeights(): array
     {
-        return [
-            self::PlaceView->value => 1.0,
-            self::PlaceClick->value => 2.0,
-            self::RecommendationView->value => 0.5,
-            self::RecommendationClick->value => 4.0,
-            self::RecommendationSkip->value => -2.0,
-            self::Search->value => 1.0,
-            self::Share->value => 3.0,
-            self::ItineraryAdd->value => 5.0,
-            self::FavoriteAdd->value => 8.0,
-            self::FavoriteRemove->value => -5.0,
-            self::ReviewCreate->value => 6.0,
-            self::RatingCreate->value => 10.0,
-        ];
+        return collect((array) config('recommendations.interaction_weights', []))
+            ->map(static fn ($weight): float => (float) $weight)
+            ->all();
     }
 }

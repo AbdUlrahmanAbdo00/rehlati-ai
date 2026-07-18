@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Place;
 use App\Models\User;
 use App\Models\UserInteraction;
+use App\Models\UserPreference;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -38,11 +39,20 @@ class RecommendationTest extends TestCase
             ->assertJsonStructure([
                 'algorithm_version',
                 'algorithm_name',
+                'interaction_weights_version',
+                'user_state',
+                'profile_confidence',
                 'data' => [[
+                    'raw_score',
                     'final_score',
                     'score',
+                    'raw_rank',
+                    'final_rank',
+                    'reason_codes',
                     'score_breakdown' => [
                         'behavior_match',
+                        'preference_match',
+                        'personalization_match',
                         'place_quality',
                         'popularity',
                         'google_rating',
@@ -88,8 +98,10 @@ class RecommendationTest extends TestCase
 
         $response->assertOk()
             ->assertJsonPath('default_algorithm', 'rule_v1')
+            ->assertJsonPath('interaction_weights_version', 'interaction_v1')
             ->assertJsonStructure([
                 'default_algorithm',
+                'interaction_weights_version',
                 'algorithms' => [[
                     'key',
                     'name',
@@ -269,5 +281,73 @@ class RecommendationTest extends TestCase
         $response->assertOk();
         $this->assertCount(2, $response->json('data'));
         $response->assertJsonPath('meta.limit', 2);
+    }
+
+    public function test_preference_cold_start_uses_stated_category_preferences(): void
+    {
+        $pureUser = User::factory()->create();
+        $preferenceUser = User::factory()->create();
+        UserPreference::create([
+            'user_id' => $preferenceUser->id,
+            'w_historical' => 1,
+            'w_nature' => 0,
+        ]);
+
+        $historical = $this->approvedPlace([
+            'category' => 'Historical',
+            'scores' => array_fill_keys(array_values(Place::SCORE_KEYS), 60),
+            'popularity_score' => 50,
+            'google_rating' => 3,
+        ]);
+        $nature = $this->approvedPlace([
+            'category' => 'Nature',
+            'scores' => array_fill_keys(array_values(Place::SCORE_KEYS), 90),
+            'popularity_score' => 50,
+            'google_rating' => 3,
+        ]);
+
+        $this->getJson('/api/recommendations', $this->jwtHeaders($pureUser))
+            ->assertOk()
+            ->assertJsonPath('user_state', 'pure_cold_start')
+            ->assertJsonPath('data.0.place.id', $nature->id);
+
+        $this->getJson('/api/recommendations', $this->jwtHeaders($preferenceUser))
+            ->assertOk()
+            ->assertJsonPath('user_state', 'preference_cold_start')
+            ->assertJsonPath('data.0.place.id', $historical->id)
+            ->assertJsonPath('data.0.reason_codes.0', 'matches_stated_preferences');
+    }
+
+    public function test_diversity_reranking_preserves_raw_and_final_ranks(): void
+    {
+        $user = User::factory()->create();
+        $this->approvedPlace([
+            'category' => 'Historical',
+            'scores' => array_fill_keys(array_values(Place::SCORE_KEYS), 90),
+            'popularity_score' => 90,
+            'google_rating' => 4.5,
+        ]);
+        $secondHistorical = $this->approvedPlace([
+            'category' => 'Historical',
+            'scores' => array_fill_keys(array_values(Place::SCORE_KEYS), 88),
+            'popularity_score' => 88,
+            'google_rating' => 4.4,
+        ]);
+        $nature = $this->approvedPlace([
+            'category' => 'Nature',
+            'scores' => array_fill_keys(array_values(Place::SCORE_KEYS), 84),
+            'popularity_score' => 84,
+            'google_rating' => 4.2,
+        ]);
+
+        $response = $this->getJson('/api/recommendations', $this->jwtHeaders($user))->assertOk();
+
+        $natureItem = collect($response->json('data'))->firstWhere('place.id', $nature->id);
+        $historicalItem = collect($response->json('data'))->firstWhere('place.id', $secondHistorical->id);
+        $this->assertSame(3, $natureItem['raw_rank']);
+        $this->assertSame(2, $natureItem['final_rank']);
+        $this->assertSame(2, $historicalItem['raw_rank']);
+        $this->assertSame(3, $historicalItem['final_rank']);
+        $this->assertContains('category_diversity', $natureItem['reason_codes']);
     }
 }

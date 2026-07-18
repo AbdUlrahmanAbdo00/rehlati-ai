@@ -33,6 +33,36 @@ class RecommendationDemoSeeder extends Seeder
             ]
         );
 
+        $familyUser = User::firstOrCreate(
+            ['email' => 'family_user@example.com'],
+            [
+                'name' => 'Family Demo User',
+                'phone_number' => null,
+                'role' => 'User',
+                'is_verified' => true,
+            ]
+        );
+
+        $photographyUser = User::firstOrCreate(
+            ['email' => 'photography_user@example.com'],
+            [
+                'name' => 'Photography Demo User',
+                'phone_number' => null,
+                'role' => 'User',
+                'is_verified' => true,
+            ]
+        );
+
+        $mixedUser = User::firstOrCreate(
+            ['email' => 'mixed_user@example.com'],
+            [
+                'name' => 'Mixed Interests Demo User',
+                'phone_number' => null,
+                'role' => 'User',
+                'is_verified' => true,
+            ]
+        );
+
         $coldStartUser = User::firstOrCreate(
             ['email' => 'cold_start_user@example.com'],
             [
@@ -46,6 +76,9 @@ class RecommendationDemoSeeder extends Seeder
         UserInteraction::whereIn('user_id', [
             $historyUser->id,
             $natureUser->id,
+            $familyUser->id,
+            $photographyUser->id,
+            $mixedUser->id,
             $coldStartUser->id,
         ])->delete();
 
@@ -63,6 +96,28 @@ class RecommendationDemoSeeder extends Seeder
             'adventure_score',
         ], 5);
 
+        $familyPlaces = $this->selectPlaces([
+            'family_score',
+            'food_score',
+            'culture_score',
+        ], 5);
+
+        $photographyPlaces = $this->selectPlaces([
+            'photography_score',
+            'nature_score',
+            'culture_score',
+        ], 5);
+
+        $mixedPlaces = $this->selectPlaces([
+            'history_score',
+            'nature_score',
+            'family_score',
+            'culture_score',
+            'food_score',
+            'photography_score',
+            'adventure_score',
+        ], 7);
+
         $this->seedUserInteractions($interactionService, $historyUser, $historyPlaces, [
             'place_view',
             'favorite_add',
@@ -78,10 +133,34 @@ class RecommendationDemoSeeder extends Seeder
             'itinerary_add',
             'favorite_add',
         ]);
+
+        $this->seedUserInteractions($interactionService, $familyUser, $familyPlaces, [
+            'place_view',
+            'favorite_add',
+            'itinerary_add',
+            'recommendation_click',
+            'share',
+        ]);
+
+        $this->seedUserInteractions($interactionService, $photographyUser, $photographyPlaces, [
+            'recommendation_click',
+            'place_view',
+            'share',
+            'favorite_add',
+            'itinerary_add',
+        ]);
+
+        $this->seedUserInteractions($interactionService, $mixedUser, $mixedPlaces, [
+            'place_view',
+            'recommendation_click',
+            'favorite_add',
+            'share',
+            'itinerary_add',
+        ]);
     }
 
     /**
-     * @param array<int, string> $scoreKeys
+     * @param  array<int, string>  $scoreKeys
      */
     private function selectPlaces(array $scoreKeys, int $limit): Collection
     {
@@ -108,7 +187,7 @@ class RecommendationDemoSeeder extends Seeder
     }
 
     /**
-     * @param array<int, string> $interactionTypes
+     * @param  array<int, string>  $interactionTypes
      */
     private function seedUserInteractions(
         InteractionService $interactionService,

@@ -10,7 +10,7 @@ class SeedRecommendationDemoCommand extends Command
 {
     protected $signature = 'recommendations:seed-demo';
 
-    protected $description = 'Seed three demo users and behavior scenarios for recommendation evaluation';
+    protected $description = 'Seed six demo users and behavior scenarios for recommendation evaluation';
 
     public function handle(): int
     {
@@ -20,6 +20,9 @@ class SeedRecommendationDemoCommand extends Command
             ->whereIn('email', [
                 'history_user@example.com',
                 'nature_user@example.com',
+                'family_user@example.com',
+                'photography_user@example.com',
+                'mixed_user@example.com',
                 'cold_start_user@example.com',
             ])
             ->get(['name', 'email']);

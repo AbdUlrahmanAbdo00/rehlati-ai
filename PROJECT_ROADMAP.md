@@ -148,16 +148,16 @@ Python AI Service (FastAPI)
 
 ### المرحلة 0: الاستعادة والتثبيت `[STAB]`
 
-- [ ] `STAB-01` إنشاء فرع Stabilization ومرجع إنقاذ موثق قبل حل التعارضات.
-- [ ] `STAB-02` تطبيق التغييرات داخل Worktree منفصل وفق [خطة الاستعادة](docs/recovery-plan.md).
-- [ ] `STAB-03` الحفاظ على تعديلات المصادقة ودمج الملفات التي تغيرت في أكثر من مصدر يدويًا.
-- [ ] `STAB-04` إنهاء جميع ملفات Git ذات الحالة Unmerged وعدم حذف مصدر الاستعادة قبل التحقق النهائي.
-- [ ] `STAB-05` إعداد Route Inventory يربط كل Route بالـController والـMethod والـMiddleware.
-- [ ] `STAB-06` إعداد Dependency Inventory واستعادة خدمات وواجهات التفاعل المفقودة.
-- [ ] `STAB-07` مقارنة وظائف محركي التوصية وتوثيق ما يجب نقله إلى المحرك المعتمد.
-- [ ] `STAB-08` اعتماد Baseline واحد مع إبقاء القديم Legacy حتى تختفي استدعاءاته وتنجح الاختبارات.
-- [ ] `STAB-09` إصلاح Factories وSeeders واختبارات التوصية وتشغيل Static Analysis إن توفرت أداته.
-- [ ] `STAB-10` إعادة توليد Swagger بدل دمج ملف JSON المولد يدويًا.
+- [x] `STAB-01` إنشاء مرجع إنقاذ موثق قبل حل التعارضات.
+- [x] `STAB-02` حفظ حالة العمل قبل الدمج واسترجاع الملفات المفقودة من مرجع الاستعادة.
+- [x] `STAB-03` الحفاظ على تعديلات المصادقة ودمج الملفات التي تغيرت في أكثر من مصدر يدويًا.
+- [x] `STAB-04` إنهاء جميع ملفات Git ذات الحالة Unmerged والتحقق من عدم وجود تعارضات.
+- [x] `STAB-05` إعداد Route Inventory عملي عبر `php artisan route:list` بعد الدمج.
+- [x] `STAB-06` استعادة خدمات وواجهات التفاعل المفقودة مثل `BehaviorAnalyzer` و`InteractionService`.
+- [~] `STAB-07` مقارنة وظائف محركي التوصية تمت مبدئيًا، وما زال يلزم قرار نهائي حول إزالة `RecommendationService` القديم أو إبقائه Legacy.
+- [~] `STAB-08` اعتماد `RecommendationScoringEngine` كـBaseline فعلي حاليًا، مع إبقاء المحرك القديم حتى التأكد من عدم استخدامه.
+- [x] `STAB-09` إصلاح Factories وSeeders واختبارات التوصية وتشغيل الاختبارات الكاملة.
+- [x] `STAB-10` إعادة توليد Swagger بعد الدمج.
 
 معيار الانتهاء:
 
@@ -170,52 +170,52 @@ php artisan l5-swagger:generate ينجح
 جميع recommendation endpoints تعيد استجابة صحيحة
 ```
 
-لا يبدأ العمل على Python قبل إغلاق هذه المرحلة.
+المرحلة مغلقة تشغيليًا. لا يمنع البندان `STAB-07` و`STAB-08` بدء العمل اللاحق، لكن يجب تنظيف المحرك القديم قبل أي توسع كبير في التوصية.
 
 ### المرحلة 1: توحيد إشارات السلوك وربط APIs الجديدة `[SIGNAL]`
 
 - [x] `SIGNAL-01` تنفيذ Favorites API الأساسي.
-- [~] `SIGNAL-02` توحيد Favorites API مع `InteractionService`: تسجيل `favorite_add` عند الإضافة و`favorite_remove` عند الإزالة بدل الكتابة المباشرة في `UserInteraction`.
-- [ ] `SIGNAL-03` تعديل `FavoriteController@index` حتى لا يعتمد فقط على `action=save`، بل يستخدم آخر حالة مفضلة أو جدول مفضلة مستقل إذا تقرر فصله لاحقًا.
-- [ ] `SIGNAL-04` تسجيل `place_view` عند `GET /api/places/{id}` للمستخدم المصادق فقط، مع منع التضخيم عبر `event_uuid` أو session window.
-- [ ] `SIGNAL-05` تسجيل `search` عند `GET /api/places/search` مع حفظ query والفلاتر في `metadata` من دون ربطها بمكان محدد.
-- [ ] `SIGNAL-06` تسجيل `itinerary_add` عند إضافة مكان إلى خطة، وتسجيل إشارة إزالة/تعديل مناسبة عند حذف مكان من خطة.
-- [ ] `SIGNAL-07` تسجيل `share` عند مشاركة خطة أو مكان أو نتيجة توصية، مع `source=plans.share` أو `source=places.share`.
-- [ ] `SIGNAL-08` ربط رسائل المحادثة التي تحتوي `place_id` أو `itinerary_id` بإشارات سلوك خفيفة مثل `place_view` أو `itinerary_add` حسب الفعل الفعلي، وليس بمجرد ذكر المكان في النص.
-- [ ] `SIGNAL-09` تنفيذ تقييم أساسي: إنشاء أو تحديث تقييم المستخدم، حذف تقييمه، وتقييم واحد لكل مستخدم ومكان.
-- [ ] `SIGNAL-10` تسجيل `rating_create` و`review_create` عبر `InteractionService` بعد نجاح عمليات التقييم والتعليق.
-- [ ] `SIGNAL-11` إعادة حساب Aggregate Rating للمكان بعد كل تغيير في التقييم.
-- [ ] `SIGNAL-12` توثيق معنى كل تفاعل ووقت تسجيله ومصدره في Swagger وملف داخلي قصير.
-- [ ] `SIGNAL-13` اعتماد سياسة الإشارات السلبية: `favorite_remove` و`remove_from_plan` ليست كراهية، و`recommendation_skip` أو `not_interested` فقط هي إشارة رفض صريحة.
-- [ ] `SIGNAL-14` إضافة `event_uuid` مع Unique Constraint لكل Interaction وImpression لمنع التكرار عند Retry.
-- [ ] `SIGNAL-15` حفظ `source`, `metadata/context`, `duration_ms`, ووقت الحدث ضمن التفاعل.
-- [ ] `SIGNAL-16` إبقاء نقطة التسجيل الرسمية في `InteractionService` ونقل أي كتابة مباشرة في `UserInteraction` إليها.
+- [x] `SIGNAL-02` توحيد Favorites API مع `InteractionService`: تسجيل `favorite_add` عند الإضافة و`favorite_remove` عند الإزالة بدل الكتابة المباشرة في `UserInteraction`.
+- [x] `SIGNAL-03` تعديل `FavoriteController@index` حتى لا يعتمد فقط على `action=save`، بل يستخدم آخر حالة مفضلة أو جدول مفضلة مستقل إذا تقرر فصله لاحقًا.
+- [x] `SIGNAL-04` تسجيل `place_view` عند `GET /api/places/{id}` للمستخدم المصادق فقط، مع منع التضخيم عبر `event_uuid` أو session window.
+- [x] `SIGNAL-05` تسجيل `search` عند `GET /api/places/search` مع حفظ query والفلاتر في `metadata` من دون ربطها بمكان محدد.
+- [x] `SIGNAL-06` تسجيل `itinerary_add` عند إضافة مكان إلى خطة، وتسجيل إشارة إزالة/تعديل مناسبة عند حذف مكان من خطة.
+- [x] `SIGNAL-07` تسجيل `share` عند مشاركة خطة أو مكان أو نتيجة توصية، مع `source=plans.share` أو `source=places.share`.
+- [x] `SIGNAL-08` ربط رسائل المحادثة التي تحتوي `place_id` أو `itinerary_id` بإشارات سلوك خفيفة مثل `place_view` أو `itinerary_add` حسب الفعل الفعلي، وليس بمجرد ذكر المكان في النص.
+- [x] `SIGNAL-09` تنفيذ تقييم أساسي: إنشاء أو تحديث تقييم المستخدم، حذف تقييمه، وتقييم واحد لكل مستخدم ومكان.
+- [x] `SIGNAL-10` تسجيل `rating_create` و`review_create` عبر `InteractionService` بعد نجاح عمليات التقييم والتعليق.
+- [x] `SIGNAL-11` إعادة حساب Aggregate Rating للمكان بعد كل تغيير في التقييم، مع إبقاء قيم Google الأصلية وحساب متوسط موزون في `combined_rating`.
+- [x] `SIGNAL-12` توثيق معنى كل تفاعل ووقت تسجيله ومصدره في Swagger وملف داخلي قصير.
+- [x] `SIGNAL-13` اعتماد سياسة الإشارات السلبية: `favorite_remove` و`remove_from_plan` ليست كراهية، و`recommendation_skip` أو `not_interested` فقط هي إشارة رفض صريحة.
+- [x] `SIGNAL-14` إضافة `event_uuid` مع Unique Constraint لكل Interaction وImpression لمنع التكرار عند Retry.
+- [x] `SIGNAL-15` حفظ `source`, `metadata/context`, `duration_ms`, ووقت الحدث ضمن التفاعل.
+- [x] `SIGNAL-16` إبقاء نقطة التسجيل الرسمية في `InteractionService` ونقل أي كتابة مباشرة في `UserInteraction` إليها.
 
 معيار الانتهاء: كل أفعال المستخدم المهمة في Places/Favorites/Plans/Chat/Recommendations تولد إشارات صحيحة عبر `InteractionService` من دون تكرار أو تجاوز لملكية المستخدم.
 
 ### المرحلة 2: تثبيت Baseline وBehavior Profile `[BASE]`
 
-- [ ] `BASE-01` نقل أوزان التفاعلات إلى Config مع `interaction_weights_version`.
-- [ ] `BASE-02` إضافة Time Decay لتقليل أثر التفاعلات القديمة.
-- [ ] `BASE-03` بناء Interpretable Behavior Profile في Laravel مع عدد التفاعلات والثقة.
-- [ ] `BASE-04` اعتماد حالات `pure_cold_start`, `preference_cold_start`, و`behavioral_user`.
-- [ ] `BASE-05` تطبيق صيغة ترتيب مناسبة لكل حالة Cold Start.
-- [ ] `BASE-06` دعم الإشارات السلبية من دون مساواة الإزالة بالرفض الصريح.
-- [ ] `BASE-07` إضافة `score_breakdown` و`reason_codes` قابلة للترجمة.
-- [ ] `BASE-08` نقل التنوع إلى Re-ranking بسيط وحفظ `raw_rank` و`final_rank`.
+- [x] `BASE-01` نقل أوزان التفاعلات إلى Config مع `interaction_weights_version`.
+- [x] `BASE-02` إضافة Time Decay لتقليل أثر التفاعلات القديمة.
+- [x] `BASE-03` بناء Interpretable Behavior Profile في Laravel مع عدد التفاعلات والثقة.
+- [x] `BASE-04` اعتماد حالات `pure_cold_start`, `preference_cold_start`, و`behavioral_user`.
+- [x] `BASE-05` تطبيق صيغة ترتيب مناسبة لكل حالة Cold Start.
+- [x] `BASE-06` دعم الإشارات السلبية من دون مساواة الإزالة بالرفض الصريح.
+- [x] `BASE-07` إضافة `score_breakdown` و`reason_codes` قابلة للترجمة.
+- [x] `BASE-08` نقل التنوع إلى Re-ranking بسيط وحفظ `raw_rank` و`final_rank`.
 
 معيار الانتهاء: المستخدم التاريخي والطبيعي والجديد يحصلون على نتائج منطقية ومختلفة وقابلة للشرح.
 
-### المرحلة 3: القياس وObservability `[TRACK]`
+### المرحلة 3: القياس وObservability `[TRACK]` - مكتملة
 
-- [ ] `TRACK-01` إنشاء `recommendation_requests` مع نسخة الخوارزمية والأوزان والسياق والمدة وحالة Fallback.
-- [ ] `TRACK-02` إنشاء `recommendation_results` مع Raw/Final ranks وscores والتفاصيل والأسباب.
-- [ ] `TRACK-03` إبقاء النقر والحفظ والإضافة للخطة داخل `user_interactions` وربطها بطلب ونتيجة التوصية.
-- [ ] `TRACK-04` إضافة Impressions API لا يستدعى إلا عند ظهور العناصر فعليًا في الواجهة.
-- [ ] `TRACK-05` فرض `event_uuid` الفريد على دفعات Impressions وأحداث المستخدم.
-- [ ] `TRACK-06` استخدام `request_uuid` نفسه في Laravel وPython والاستجابة والـLogs.
-- [ ] `TRACK-07` إضافة Structured Logs وLatency وError وFallback وCandidate metrics.
-- [ ] `TRACK-08` توسيع Demo Seeder إلى سيناريوهات تاريخ وطبيعة وعائلة وتصوير ومختلط وCold Start.
+- [x] `TRACK-01` إنشاء `recommendation_requests` مع نسخة الخوارزمية والأوزان والسياق والمدة وحالة Fallback.
+- [x] `TRACK-02` إنشاء `recommendation_results` مع Raw/Final ranks وscores والتفاصيل والأسباب.
+- [x] `TRACK-03` إبقاء النقر والحفظ والإضافة للخطة داخل `user_interactions` وربطها بطلب ونتيجة التوصية.
+- [x] `TRACK-04` إضافة Impressions API لا يستدعى إلا عند ظهور العناصر فعليًا في الواجهة.
+- [x] `TRACK-05` فرض `event_uuid` الفريد على دفعات Impressions وأحداث المستخدم.
+- [x] `TRACK-06` استخدام `request_uuid` نفسه في Laravel والاستجابة والـLogs، وتجهيزه للتمرير دون تغيير إلى Python عند ربطها في المرحلة 4.
+- [x] `TRACK-07` إضافة Structured Logs وLatency وError وFallback وCandidate metrics.
+- [x] `TRACK-08` توسيع Demo Seeder إلى سيناريوهات تاريخ وطبيعة وعائلة وتصوير ومختلط وCold Start.
 
 معيار الانتهاء: يمكن حساب CTR من Clicks/Impressions وإعادة تفسير أي نتيجة قديمة حتى بعد تغيير Config.
 
@@ -255,35 +255,57 @@ php artisan l5-swagger:generate ينجح
 - [ ] `PY-09` توحيد Budget وGroup وInterests وCity/Governorate taxonomy مع Laravel وإرجاع Canonical Keys.
 - [ ] `PY-10` فصل Context Extractor عن Response Builder واستخدام `clarification_key` بدل نص نهائي مثبت.
 - [ ] `PY-11` تحويل Scripts الحالية إلى Pytest مع Assertions وExit Codes واختبارات Intent Drift وContract.
+- [ ] `PY-12` إنشاء `InternalAiClient` موحد في Laravel مع عمليات منفصلة: `analyzeConversation()`, `generateEmbedding()`, `retrieveCandidates()`, و`healthCheck()`.
+- [ ] `PY-13` تطبيق Timeouts وسياسات فشل منفصلة لكل عملية داخل `InternalAiClient` بدل Timeout واحد لكل خدمة Python.
+- [ ] `PY-14` تعريف `error_v1` كعقد موحد للأخطاء بين Laravel وPython يتضمن `request_uuid`, `error_code`, `message_key`, `retryable`, و`details`.
+- [ ] `PY-15` ضبط مصادقة خدمة Python: مفتاح من Environment فقط، عدم كتابته في Logs، مقارنة آمنة، دعم تدويره، ورفض أي طلب بلا `request_uuid`.
 
 معيار الانتهاء: خدمة Python Stateless وآمنة، وعقد `conversation_v1` مختبر، وإعادة تشغيل Worker لا تؤثر في أي بيانات رسمية.
 
-### المرحلة 4B: حفظ المحادثات في Laravel `[CHAT]`
+### المرحلة 4B: مراجعة وتكامل المحادثات في Laravel `[CHAT]`
 
-- [ ] `CHAT-01` إنشاء `chat_sessions` مع `user_id`, `status`, `context_json`, `last_intent`, `title`, وTimestamps.
-- [ ] `CHAT-02` إنشاء `chat_messages` مع `chat_session_id`, `role`, `content`, `metadata`, `request_uuid`, وTimestamps.
-- [ ] `CHAT-03` تطبيق Policies تمنع المستخدم من قراءة أو تعديل جلسة لا يملكها.
-- [ ] `CHAT-04` توفير APIs لإنشاء الجلسات وعرضها وعرض الرسائل وإرسال رسالة وإعادة ضبط السياق.
-- [ ] `CHAT-05` حفظ رسالة المستخدم قبل استدعاء Python وحفظ رد المساعد والسياق بعد نجاح التحليل.
-- [ ] `CHAT-06` إضافة حالة فشل تحفظ الرسالة ولا تدعي فهمها عندما تتوقف خدمة Python.
-- [ ] `CHAT-07` إضافة Contract Tests بين Laravel وPython وFeature Tests للملكية والخصوصية.
+- [x] `CHAT-01` جداول `chat_sessions` موجودة ومربوطة بالمستخدم.
+- [x] `CHAT-02` جداول `chat_messages` موجودة وتدعم رسائل المستخدم والمساعد.
+- [~] `CHAT-03` Policies والملكية موجودة مبدئيًا وتحتاج مراجعة نهائية مع سيناريوهات الخصوصية.
+- [x] `CHAT-04` APIs الأساسية موجودة لإنشاء الجلسات وعرضها وحذفها وعرض الرسائل وإرسال رسالة.
+- [~] `CHAT-05` حفظ الرسائل موجود داخل Laravel، لكن ربطه بعقد Python الجديد وتحليل السياق ما زال مطلوبًا.
+- [ ] `CHAT-06` إضافة حالة فشل تحفظ رسالة المستخدم ولا تدعي فهمها عندما تتوقف خدمة Python.
+- [ ] `CHAT-07` إضافة Contract Tests بين Laravel وPython وFeature Tests موسعة للملكية والخصوصية.
 
 معيار الانتهاء: سجل المحادثة دائم وآمن ويعمل حتى بعد إعادة تشغيل Python، لكن تنفيذ إجراءات التوصية والخطة يبقى مؤجلًا حتى استقرار الوحدات المستهدفة.
 
 ### المرحلة 5: Embeddings داخل خدمة Python `[EMB]`
 
-- [ ] `EMB-01` إنشاء Python Client واحد في Laravel مع Connect Timeout وRequest Timeout وRetry اتصال واحد.
+- [ ] `EMB-01` استخدام `InternalAiClient::generateEmbedding()` من Laravel بدل إنشاء عميل خاص بالـEmbeddings.
 - [ ] `EMB-02` بناء نص ثنائي اللغة موحد لكل مكان وحساب `content_hash` منه.
-- [ ] `EMB-03` تحميل BGE-M3 مرة واحدة عند تشغيل الخدمة.
-- [ ] `EMB-04` إنشاء `place_embeddings` مع Model وVersion وContent Hash وتاريخ الإنشاء.
-- [ ] `EMB-05` عدم إعادة التوليد عندما لم يتغير Content Hash ودعم أكثر من نسخة للنموذج.
-- [ ] `EMB-06` تقييد Python ببيانات AI المشتقة فقط وتثبيت قرار من يكتبها في بيئة النشر.
-- [ ] `EMB-07` إبقاء `user_preference_embeddings` خارج Hybrid V1 وتأجيله إلى Hybrid V2.
-- [ ] `EMB-08` عدم استبدال Interpretable Behavior Profile في Laravel بأي Embedding.
+- [ ] `EMB-03` تعريف `place_embedding_document_v1`: الاسم، الوصف، الفئة، التصنيفات، المدينة، المحافظة، السمات، نوع المجموعة المناسب، الموسم، الأنشطة، والكلمات المفتاحية المراجعة بشريًا.
+- [ ] `EMB-04` منع إدخال التقييم الرقمي، عدد المراجعات، الشعبية، ساعات العمل، أو السعر المتغير داخل نص الـEmbedding؛ هذه Features للـRanking وليست معنى ثابتًا للمكان.
+- [ ] `EMB-05` تحميل BGE-M3 مرة واحدة عند تشغيل الخدمة.
+- [ ] `EMB-06` إنشاء `place_embeddings` منفصل عن `places` مع `place_id`, `model_name`, `model_version`, `embedding_dimension`, `embedding`, `content_hash`, `source_locale`, `status`, `failure_reason`, `attempt_count`, وTimestamps.
+- [ ] `EMB-07` دعم الحالات `pending`, `active`, `failed`, و`superseded`، وضمان وجود نسخة `active` واحدة فقط لكل `(place_id, model_name, model_version)`.
+- [ ] `EMB-08` الاحتفاظ بتاريخ النسخ عبر `content_hash` وعدم حذف آخر Embedding صالح قبل نجاح النسخة الجديدة.
+- [ ] `EMB-09` عدم إعادة التوليد عندما لم يتغير Content Hash ودعم أكثر من نسخة للنموذج.
+- [ ] `EMB-10` حفظ فشل التوليد مع `failure_reason` و`attempt_count` وعدم تعطيل تعديل المكان إذا فشل التوليد.
+- [ ] `EMB-11` إعادة محاولة Job بعدد محدود ونقل الفشل النهائي إلى failed jobs أو حالة `failed` قابلة للمراجعة.
+- [ ] `EMB-12` اعتماد وصول Python محدودًا: قراءة الجداول اللازمة للاسترجاع فقط، والكتابة فقط في جداول مشتقات الذكاء مثل `place_embeddings` وجداول التقييم Offline عند الحاجة.
+- [ ] `EMB-13` منع Python من الكتابة في الجداول الرسمية مثل `places`, `users`, `user_interactions`, `plans`, و`chat_messages`.
+- [ ] `EMB-14` إبقاء `user_preference_embeddings` خارج Hybrid V1 وتأجيله إلى Hybrid V2 بعد توفر حد أدنى من الإشارات عالية الثقة.
+- [ ] `EMB-15` عدم استبدال Interpretable Behavior Profile في Laravel بأي Embedding.
 
 معيار الانتهاء: توليد Embeddings قابل لإعادة الإنتاج والنسخ والـRollback، ولا يلوث جدول `places` بحقول مرتبطة بنموذج واحد.
 
 ### المرحلة 6: المرشحون والتوصية الهجينة `[HYBRID]`
+
+شروط البدء:
+
+```text
+Baseline مستقر ومختبر
+Interaction taxonomy مثبتة وتغطي الأفعال الأساسية
+recommendation_requests وrecommendation_results جاهزان أو محددان بعقد واضح
+place_embeddings متاحة بنسبة كافية من الأماكن المعتمدة
+Python health checks ناجحة
+Contract tests بين Laravel وPython ناجحة
+```
 
 - [ ] `HYBRID-01` اعتماد عقد `recommendation_v1` واختباره في Laravel وPython:
 
@@ -300,22 +322,37 @@ php artisan l5-swagger:generate ينجح
     "contract_version": "recommendation_v1",
     "request_uuid": "uuid",
     "results": [
-      {"place_id": 12, "semantic_score": 0.91}
+      {
+        "place_id": 12,
+        "semantic_score": 0.91,
+        "candidate_sources": ["semantic"],
+        "retrieval_rank": 3
+      }
     ]
   }
 }
 ```
 
 - [ ] `HYBRID-02` بناء Candidate Generator يجمع Semantic وBehavior وExplicit Preference وPopular وExploration candidates.
-- [ ] `HYBRID-03` تجربة توزيع أولي 60/20/10/10 ثم إزالة التكرار وتسجيل مصدر كل مرشح.
-- [ ] `HYBRID-04` إعادة IDs ودرجات فقط من Python وتحميل PlaceResource الرسمي في Laravel.
-- [ ] `HYBRID-05` إطلاق Hybrid V1: Query Embedding + Semantic Retrieval + Laravel Behavior Profile + Rule-Based Ranking.
-- [ ] `HYBRID-06` حفظ Algorithm وFeature وWeights snapshots لكل طلب.
-- [ ] `HYBRID-07` تطبيق Diversity Re-ranking بسيط وتأجيل MMR.
-- [ ] `HYBRID-08` إطلاق Hybrid V2 لاحقًا بإضافة `user_preference_embeddings` وSemantic Personalized Ranking.
-- [ ] `HYBRID-09` الرجوع إلى Laravel Baseline عند Timeout أو أخطاء خدمة Python فقط.
+- [ ] `HYBRID-03` اعتماد توزيع مرشحين أولي لا يخلط بين Candidate Quotas وأوزان الترتيب: 50% Semantic Context، 20% Behavioral، 15% Explicit Preferences، 10% Popular/Quality، 5% Exploration.
+- [ ] `HYBRID-04` اعتبار Candidate Quotas أهدافًا مرنة لا حصصًا إلزامية، وإعادة توزيع النقص على Semantic وPopular مع تسجيل `planned_quota` و`actual_count`.
+- [ ] `HYBRID-05` إزالة التكرار حسب `place_id` مع الاحتفاظ بكل `candidate_sources` للمكان نفسه.
+- [ ] `HYBRID-06` تطبيق Hard Filters قبل Ranking: الحالة Approved/open، المدينة أو المحافظة المطلوبة، قيود الميزانية الصريحة، قيود الوصول، ومنع تكرار مكان مضاف للخطة عند الحاجة.
+- [ ] `HYBRID-07` في Hybrid V1 ينفذ Python Query Embedding واستعلام pgvector بقراءة مباشرة محدودة من `place_embeddings` والجداول المسموح بها، ثم يعيد IDs ودرجات الاسترجاع ومصدر كل مرشح فقط.
+- [ ] `HYBRID-08` تحميل PlaceResource الرسمي في Laravel وتنفيذ Ranking النهائي في Laravel ضمن Hybrid V1.
+- [ ] `HYBRID-09` اعتماد Ranking Formula قابلة للتكوين، مثل: semantic relevance، behavioral match، explicit preference match، place quality، group match، season match، novelty، مع distance وnegative feedback penalties.
+- [ ] `HYBRID-10` تطبيع جميع Features إلى مجال موحد قبل تطبيق الأوزان، وتوثيق طريقة التطبيع ضمن `feature_version`.
+- [ ] `HYBRID-11` تعريف `quality_score` بطريقة تعالج قلة المراجعات، مثل Bayesian Average أو Weighted Rating بسيط بدل average rating وحده.
+- [ ] `HYBRID-12` دعم صيغ مختلفة للحالات: `pure_cold_start`, `preference_cold_start`, و`behavioral_user`.
+- [ ] `HYBRID-13` حفظ `weights_version`, `feature_version`, `candidate_strategy_version`, و`reranker_version` لكل طلب.
+- [ ] `HYBRID-14` تطبيق Diversity Re-ranking بعد الترتيب وليس داخله، مع حفظ `raw_rank` و`final_rank` وتأجيل MMR.
+- [ ] `HYBRID-15` استخدام exact cosine search في البيانات الصغيرة، وتفعيل HNSW فقط بعد قياس Recall وLatency والحاجة الفعلية للفهرس.
+- [ ] `HYBRID-16` إطلاق Hybrid V2 لاحقًا بإضافة `user_preference_embeddings` وSemantic Personalized Ranking عند توفر حد أدنى من التفاعلات.
+- [ ] `HYBRID-17` عدم إطلاق Hybrid V2 إلا بعد بوابة قرار: تحسن NDCG أو HitRate، عدم انخفاض Coverage بشدة، بقاء Latency ضمن الحد، عدم ارتفاع Fallback، وتوفر بيانات سلوك كافية.
+- [ ] `HYBRID-18` الرجوع إلى Laravel Baseline عند Timeout أو 5xx أو فشل اتصال فقط، وعدم استخدام Fallback صامت لأخطاء 400/422 أو 401/403.
+- [ ] `HYBRID-19` إضافة مرحلة مستقبلية `HYBRID V3 - Python Full Ranking` لنقل الـRanking النهائي إلى Python فقط إذا أثبت Hybrid V1/V2 الحاجة لذلك.
 
-معيار الانتهاء: النظام الهجين يحسن نتائج السيناريوهات أو المقاييس مقارنة بالـBaseline، ولا يؤدي تعطل Python إلى تعطل API العامة.
+معيار الانتهاء: يقبل Hybrid V1 إذا حقق تحسنًا في Scenario أو Offline Evaluation، أو أثبت قدرة Semantic لا يقدمها Baseline من دون تراجع غير مقبول في الجودة والأداء، مع توثيق محدودية البيانات وعدم تعطل API العامة عند تعطل Python.
 
 ### المرحلة 7: التقييم العلمي `[EVAL]`
 
@@ -326,7 +363,9 @@ php artisan l5-swagger:generate ينجح
 - [ ] `EVAL-05` حساب CTR وSave Rate وAdd-to-Plan Rate للمقاييس المرصودة.
 - [ ] `EVAL-06` حساب Latency وError وFallback وCoverage وDiversity وNovelty.
 - [ ] `EVAL-07` مقارنة Rule-Based وHybrid V1 وHybrid V2 عند توفره.
-- [ ] `EVAL-08` إخراج تقرير يوضح محدودية البيانات ولا يقدم مقاييس غير مدعومة كحقائق.
+- [ ] `EVAL-08` تقييم Candidate Sources منفصلة: Semantic وBehavior وExplicit Preference وPopular وExploration.
+- [ ] `EVAL-09` التحقق من أن الإشارات السلبية الصريحة فقط، مثل `not_interested`، تؤثر بقوة وأن `favorite_remove` أو `remove_from_plan` ليست رفضًا صريحًا.
+- [ ] `EVAL-10` إخراج تقرير يوضح محدودية البيانات ولا يقدم مقاييس غير مدعومة كحقائق.
 
 معيار الانتهاء: يوجد تقرير قابل لإعادة الإنتاج يبين الفرق بين Baseline والنظام الهجين وحدود التقييم.
 
@@ -405,13 +444,15 @@ Invalid request 400/422 أو Service auth 401
 3. تنفيذ Rating/Review API وربطها بـ`rating_create` و`review_create`.
 4. تثبيت Baseline وملف السلوك وحالات Cold Start بعد اكتمال الإشارات.
 5. إضافة القياس وImpressions وObservability قبل Python.
-6. تنفيذ `PY-01..11` لتأسيس FastAPI والعقد Stateless من دون Product Integration.
-7. إطلاق Embeddings ثم Hybrid V1 من دون User Preference Embedding.
-8. إجراء التقييم العلمي لـBaseline وHybrid V1.
-9. تنفيذ توليد خطة زيارة Heuristic مستقرة فوق Plans API الحالية.
-10. تنفيذ `CHAT-PROD` لربط المحادثة بالتوصيات والخطط بعد استقرار الوحدات المستهدفة.
-11. تطوير Hybrid V2 وQA والخريطة واللغتين بحسب النتائج والوقت.
-12. إبقاء LLM المتقدم وOR-Tools والإشعارات والرحلات المنظمة ضمن Future Work.
+6. تنفيذ `PY-01..15` لتأسيس FastAPI و`InternalAiClient` والعقود الداخلية من دون Product Integration.
+7. تعريف `place_embedding_document_v1` وجدول `place_embeddings` وسياسة وصول Python المحدودة.
+8. إطلاق Semantic Retrieval ثم دمجه مع Baseline candidates ضمن Hybrid V1.
+9. إضافة Candidate Sources وHard Filters وDiversity Re-ranking.
+10. إجراء التقييم العلمي لـBaseline وHybrid V1 قبل أي User Preference Embedding.
+11. تنفيذ توليد خطة زيارة Heuristic مستقرة فوق Plans API الحالية.
+12. تنفيذ `CHAT-PROD` لربط المحادثة بالتوصيات والخطط بعد استقرار الوحدات المستهدفة.
+13. إطلاق Hybrid V2 فقط بعد بوابة تقييم واضحة، ثم التفكير لاحقًا في Python Full Ranking.
+14. إبقاء LLM المتقدم وOR-Tools والإشعارات والرحلات المنظمة ضمن Future Work.
 
 ## 9. قواعد تحديث هذه الوثيقة
 

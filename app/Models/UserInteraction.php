@@ -14,10 +14,17 @@ class UserInteraction extends Model
     protected $fillable = [
         'user_id',
         'place_id',
+        'recommendation_request_id',
+        'recommendation_result_id',
+        'impression_batch_id',
         'interaction_type',
         'source',
         'weight',
+        'weight_version',
         'metadata',
+        'event_uuid',
+        'duration_ms',
+        'occurred_at',
         'action',
         'duration_seconds',
         'session_id',
@@ -28,6 +35,8 @@ class UserInteraction extends Model
     protected $casts = [
         'weight' => 'float',
         'metadata' => 'array',
+        'duration_ms' => 'integer',
+        'occurred_at' => 'datetime',
         'created_at' => 'datetime',
         'updated_at' => 'datetime',
     ];
@@ -40,5 +49,20 @@ class UserInteraction extends Model
     public function place()
     {
         return $this->belongsTo(Place::class);
+    }
+
+    public function recommendationRequest()
+    {
+        return $this->belongsTo(RecommendationRequest::class);
+    }
+
+    public function recommendationResult()
+    {
+        return $this->belongsTo(RecommendationResult::class);
+    }
+
+    public function impressionBatch()
+    {
+        return $this->belongsTo(RecommendationImpressionBatch::class, 'impression_batch_id');
     }
 }

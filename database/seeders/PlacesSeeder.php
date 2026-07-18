@@ -15,34 +15,34 @@ use Illuminate\Support\Facades\DB;
 class PlacesSeeder extends Seeder
 {
     private const DAY_MAP = [
-        'saturday'  => 'saturday',
-        'sunday'    => 'sunday',
-        'monday'    => 'monday',
-        'tuesday'   => 'tuesday',
+        'saturday' => 'saturday',
+        'sunday' => 'sunday',
+        'monday' => 'monday',
+        'tuesday' => 'tuesday',
         'wednesday' => 'wednesday',
-        'thursday'  => 'thursday',
-        'friday'    => 'friday',
+        'thursday' => 'thursday',
+        'friday' => 'friday',
         // Arabic keys (fallback)
-        'السبت'    => 'saturday',
-        'الأحد'    => 'sunday',
-        'الإثنين'  => 'monday',
-        'الاثنين'  => 'monday',
+        'السبت' => 'saturday',
+        'الأحد' => 'sunday',
+        'الإثنين' => 'monday',
+        'الاثنين' => 'monday',
         'الثلاثاء' => 'tuesday',
         'الأربعاء' => 'wednesday',
-        'الخميس'   => 'thursday',
-        'الجمعة'   => 'friday',
+        'الخميس' => 'thursday',
+        'الجمعة' => 'friday',
     ];
 
     // Tag-type classifier based on Arabic keywords
     private const TAG_RULES = [
-        'heritage'  => ['تاريخ', 'أثر', 'أثري', 'قديم', 'تراث', 'مسماري', 'مملكة', 'إيبلا', 'ابلا', 'عثماني', 'روماني', 'بيزنطي', 'إسلامي', 'كنيسة', 'قلعة', 'مسجد', 'معبد', 'متحف'],
-        'nature'    => ['طبيع', 'جبل', 'نهر', 'بحيرة', 'غابة', 'حديقة', 'ساحل', 'شلال', 'وادي', 'بحر', 'خضر', 'أشجار'],
-        'food'      => ['طعام', 'أكل', 'مطبخ', 'مطعم', 'قهوة', 'حلوى', 'شراب', 'مأكل', 'مشرب', 'فول', 'كباب'],
-        'activity'  => ['تسلق', 'رياضة', 'مشي', 'سباحة', 'تعليم', 'دراسة', 'ثقافي', 'تعليمي', 'زيارة', 'رحلة'],
-        'vibe'      => ['هادئ', 'رومانسي', 'فخم', 'بوهيمي', 'شعبي', 'حديث', 'عصري', 'تقليدي', 'مميز'],
-        'emotion'   => ['مريح', 'مثير', 'ممتع', 'مدهش', 'ساحر', 'جميل', 'رائع'],
-        'audience'  => ['عائلة', 'عائلي', 'أزواج', 'أصدقاء', 'منفرد', 'أطفال', 'كبار'],
-        'timing'    => ['صباح', 'مساء', 'ليل', 'نهار', 'موسم', 'صيف', 'شتاء', 'ربيع', 'خريف'],
+        'heritage' => ['تاريخ', 'أثر', 'أثري', 'قديم', 'تراث', 'مسماري', 'مملكة', 'إيبلا', 'ابلا', 'عثماني', 'روماني', 'بيزنطي', 'إسلامي', 'كنيسة', 'قلعة', 'مسجد', 'معبد', 'متحف'],
+        'nature' => ['طبيع', 'جبل', 'نهر', 'بحيرة', 'غابة', 'حديقة', 'ساحل', 'شلال', 'وادي', 'بحر', 'خضر', 'أشجار'],
+        'food' => ['طعام', 'أكل', 'مطبخ', 'مطعم', 'قهوة', 'حلوى', 'شراب', 'مأكل', 'مشرب', 'فول', 'كباب'],
+        'activity' => ['تسلق', 'رياضة', 'مشي', 'سباحة', 'تعليم', 'دراسة', 'ثقافي', 'تعليمي', 'زيارة', 'رحلة'],
+        'vibe' => ['هادئ', 'رومانسي', 'فخم', 'بوهيمي', 'شعبي', 'حديث', 'عصري', 'تقليدي', 'مميز'],
+        'emotion' => ['مريح', 'مثير', 'ممتع', 'مدهش', 'ساحر', 'جميل', 'رائع'],
+        'audience' => ['عائلة', 'عائلي', 'أزواج', 'أصدقاء', 'منفرد', 'أطفال', 'كبار'],
+        'timing' => ['صباح', 'مساء', 'ليل', 'نهار', 'موسم', 'صيف', 'شتاء', 'ربيع', 'خريف'],
     ];
 
     public function run(): void
@@ -54,6 +54,7 @@ class PlacesSeeder extends Seeder
 
         if (! is_dir($dataDir)) {
             $this->command->warn("No data directory found at {$dataDir}. Skipping places seeder.");
+
             return;
         }
 
@@ -61,6 +62,7 @@ class PlacesSeeder extends Seeder
 
         if (empty($files)) {
             $this->command->warn('No JSON files found in data directory.');
+
             return;
         }
 
@@ -69,7 +71,8 @@ class PlacesSeeder extends Seeder
             $places = json_decode(file_get_contents($file), true);
 
             if (! is_array($places)) {
-                $this->command->warn("Invalid JSON in ".basename($file));
+                $this->command->warn('Invalid JSON in '.basename($file));
+
                 continue;
             }
 
@@ -98,13 +101,16 @@ class PlacesSeeder extends Seeder
             // If already exists, update with latest data
             if (! $place->wasRecentlyCreated) {
                 $place->update($this->buildPlaceAttributes($data, $adminId));
+                $place->recalculateCombinedRating();
             }
 
             // ── 2. place_tags ──────────────────────────────────────────────
             if (! empty($data['tags']) && is_array($data['tags'])) {
                 foreach ($data['tags'] as $tag) {
                     $tag = trim((string) $tag);
-                    if ($tag === '') continue;
+                    if ($tag === '') {
+                        continue;
+                    }
 
                     PlaceTag::firstOrCreate(
                         ['place_id' => $place->id, 'tag' => $tag],
@@ -119,13 +125,13 @@ class PlacesSeeder extends Seeder
                 PlaceDemographic::updateOrCreate(
                     ['place_id' => $place->id],
                     [
-                        'family_friendly'      => (bool) ($d['family_friendly'] ?? false),
-                        'couples_romantic'     => (bool) ($d['couples_romantic'] ?? false),
-                        'friends_social'       => (bool) ($d['friends_social'] ?? false),
-                        'adventure_solo'       => (bool) ($d['adventure_solo'] ?? false),
-                        'wheelchair_accessible'=> (bool) ($d['wheelchair_accessible'] ?? false),
-                        'child_friendly'       => (bool) ($d['child_friendly'] ?? false),
-                        'elderly_friendly'     => (bool) ($d['elderly_friendly'] ?? false),
+                        'family_friendly' => (bool) ($d['family_friendly'] ?? false),
+                        'couples_romantic' => (bool) ($d['couples_romantic'] ?? false),
+                        'friends_social' => (bool) ($d['friends_social'] ?? false),
+                        'adventure_solo' => (bool) ($d['adventure_solo'] ?? false),
+                        'wheelchair_accessible' => (bool) ($d['wheelchair_accessible'] ?? false),
+                        'child_friendly' => (bool) ($d['child_friendly'] ?? false),
+                        'elderly_friendly' => (bool) ($d['elderly_friendly'] ?? false),
                     ]
                 );
             }
@@ -134,17 +140,19 @@ class PlacesSeeder extends Seeder
             if (! empty($data['opening_hours']) && is_array($data['opening_hours'])) {
                 foreach ($data['opening_hours'] as $dayKey => $rawText) {
                     $day = self::DAY_MAP[mb_strtolower(trim((string) $dayKey))] ?? null;
-                    if ($day === null) continue;
+                    if ($day === null) {
+                        continue;
+                    }
 
                     $parsed = $this->parseArabicTime((string) $rawText);
 
                     OpeningHour::updateOrCreate(
                         ['place_id' => $place->id, 'day_of_week' => $day],
                         [
-                            'opens_at'    => $parsed['opens_at'],
-                            'closes_at'   => $parsed['closes_at'],
-                            'is_closed'   => $parsed['is_closed'],
-                            'raw_text'    => (string) $rawText,
+                            'opens_at' => $parsed['opens_at'],
+                            'closes_at' => $parsed['closes_at'],
+                            'is_closed' => $parsed['is_closed'],
+                            'raw_text' => (string) $rawText,
                         ]
                     );
                 }
@@ -158,11 +166,11 @@ class PlacesSeeder extends Seeder
                 PlaceImage::firstOrCreate(
                     ['place_id' => $place->id, 'wikimedia_url' => $photos['wikimedia_url']],
                     [
-                        'image_url'             => $photos['wikimedia_url'],
-                        'is_main_image'         => true,
-                        'photo_order'           => 0,
-                        'photo_source'          => 'wikimedia',
-                        'wikimedia_url'         => $photos['wikimedia_url'],
+                        'image_url' => $photos['wikimedia_url'],
+                        'is_main_image' => true,
+                        'photo_order' => 0,
+                        'photo_source' => 'wikimedia',
+                        'wikimedia_url' => $photos['wikimedia_url'],
                         'wikimedia_attribution' => $photos['wikimedia_attribution'] ?? null,
                     ]
                 );
@@ -174,19 +182,21 @@ class PlacesSeeder extends Seeder
 
                 foreach (array_values($photos['google_photos']) as $idx => $photo) {
                     $photoName = $photo['photo_name'] ?? null;
-                    if (! $photoName) continue;
+                    if (! $photoName) {
+                        continue;
+                    }
                     $imageUrl = $photo['image_url'] ?? $photo['url'] ?? $photo['path'] ?? $photoName;
 
                     PlaceImage::firstOrCreate(
                         ['place_id' => $place->id, 'photo_name' => $photoName],
                         [
-                            'image_url'    => $imageUrl,
-                            'is_main_image'=> (! $hasMain && $idx === 0),
-                            'photo_order'  => $hasMain ? $idx + 1 : $idx,
+                            'image_url' => $imageUrl,
+                            'is_main_image' => (! $hasMain && $idx === 0),
+                            'photo_order' => $hasMain ? $idx + 1 : $idx,
                             'photo_source' => 'google',
-                            'photo_name'   => $photoName,
-                            'width'        => $photo['width'] ?? null,
-                            'height'       => $photo['height'] ?? null,
+                            'photo_name' => $photoName,
+                            'width' => $photo['width'] ?? null,
+                            'height' => $photo['height'] ?? null,
                         ]
                     );
 
@@ -201,7 +211,9 @@ class PlacesSeeder extends Seeder
             if (is_array($reviews)) {
                 foreach ($reviews as $reviewText) {
                     $reviewText = trim((string) $reviewText);
-                    if ($reviewText === '') continue;
+                    if ($reviewText === '') {
+                        continue;
+                    }
 
                     // Avoid exact duplicates
                     PlaceRawReview::firstOrCreate(
@@ -215,47 +227,51 @@ class PlacesSeeder extends Seeder
     private function buildPlaceAttributes(array $data, int $adminId): array
     {
         return [
-            'name_ar'                  => $data['name_ar'] ?? '',
-            'name_en'                  => $data['name_en'] ?? '',
-            'short_description_ar'     => $data['short_description_ar'] ?? null,
-            'description_ar'           => $data['description_ar'] ?? null,
-            'description_en'           => $data['description_en'] ?? null,
-            'governorate'              => $data['governorate'] ?? '',
-            'city'                     => $data['city'] ?? '',
-            'area_type'                => $data['area_type'] ?? null,
-            'latitude'                 => $data['latitude'] ?? null,
-            'longitude'                => $data['longitude'] ?? null,
-            'distance_to_center_km'    => $data['distance_to_center_km'] ?? null,
-            'category'                 => $data['category'] ?? 'Cultural_Hub',
-            'sub_category'             => $data['sub_category'] ?? null,
-            'sub_category_ar'          => $data['sub_category_ar'] ?? null,
-            'cultural_vibe'            => $data['cultural_vibe'] ?? null,
-            'budget_tier'              => $data['budget_tier'] ?? null,
-            'average_budget_syp_min'   => $data['average_budget_syp_min'] ?? null,
-            'average_budget_syp_max'   => $data['average_budget_syp_max'] ?? null,
-            'duration_min_minutes'     => $data['duration_min_minutes'] ?? null,
-            'duration_max_minutes'     => $data['duration_max_minutes'] ?? null,
-            'best_seasons'             => isset($data['best_seasons']) ? json_encode($data['best_seasons']) : null,
-            'best_time_of_day'         => $data['best_time_of_day'] ?? null,
-            'physical_difficulty'      => $data['physical_difficulty'] ?? 'easy',
-            'ai_recommendation_triggers'=> $data['ai_recommendation_triggers'] ?? null,
-            'global_counterpart'       => $data['global_counterpart'] ?? null,
-            'has_live_events'          => (bool) ($data['has_live_events'] ?? false),
-            'outdoor_seating'          => (bool) ($data['outdoor_seating'] ?? false),
-            'has_restroom'             => (bool) ($data['has_restroom'] ?? false),
-            'popularity_score'         => $data['popularity_score'] ?? 50,
-            'safety_status'            => $data['safety_status'] ?? 'open',
-            'status'                   => 'Approved',
-            'added_by'                 => $adminId,
-            'scores'                   => isset($data['scores']) ? json_encode($data['scores']) : null,
-            'group_suitability'        => isset($data['group_suitability']) ? json_encode($data['group_suitability']) : null,
+            'name_ar' => $data['name_ar'] ?? '',
+            'name_en' => $data['name_en'] ?? '',
+            'short_description_ar' => $data['short_description_ar'] ?? null,
+            'description_ar' => $data['description_ar'] ?? null,
+            'description_en' => $data['description_en'] ?? null,
+            'governorate' => $data['governorate'] ?? '',
+            'city' => $data['city'] ?? '',
+            'area_type' => $data['area_type'] ?? null,
+            'latitude' => $data['latitude'] ?? null,
+            'longitude' => $data['longitude'] ?? null,
+            'distance_to_center_km' => $data['distance_to_center_km'] ?? null,
+            'category' => $data['category'] ?? 'Cultural_Hub',
+            'sub_category' => $data['sub_category'] ?? null,
+            'sub_category_ar' => $data['sub_category_ar'] ?? null,
+            'cultural_vibe' => $data['cultural_vibe'] ?? null,
+            'budget_tier' => $data['budget_tier'] ?? null,
+            'average_budget_syp_min' => $data['average_budget_syp_min'] ?? null,
+            'average_budget_syp_max' => $data['average_budget_syp_max'] ?? null,
+            'duration_min_minutes' => $data['duration_min_minutes'] ?? null,
+            'duration_max_minutes' => $data['duration_max_minutes'] ?? null,
+            'best_seasons' => isset($data['best_seasons']) ? json_encode($data['best_seasons']) : null,
+            'best_time_of_day' => $data['best_time_of_day'] ?? null,
+            'physical_difficulty' => $data['physical_difficulty'] ?? 'easy',
+            'ai_recommendation_triggers' => $data['ai_recommendation_triggers'] ?? null,
+            'global_counterpart' => $data['global_counterpart'] ?? null,
+            'has_live_events' => (bool) ($data['has_live_events'] ?? false),
+            'outdoor_seating' => (bool) ($data['outdoor_seating'] ?? false),
+            'has_restroom' => (bool) ($data['has_restroom'] ?? false),
+            'popularity_score' => $data['popularity_score'] ?? 50,
+            'safety_status' => $data['safety_status'] ?? 'open',
+            'status' => 'Approved',
+            'added_by' => $adminId,
+            'scores' => isset($data['scores']) ? json_encode($data['scores']) : null,
+            'group_suitability' => isset($data['group_suitability']) ? json_encode($data['group_suitability']) : null,
             'ai_recommendation_reason' => $data['ai_recommendation_reason'] ?? null,
-            'google_place_id'          => $data['_google_place_id'] ?? null,
-            'google_rating'            => $data['_google_rating'] ?? null,
-            'google_reviews_count'     => $data['_google_reviews_count'] ?? null,
-            'phone'                    => $data['_google_phone'] ?? null,
-            'website'                  => $data['_google_website'] ?? null,
-            'google_types'             => isset($data['_google_types']) ? json_encode($data['_google_types']) : null,
+            'google_place_id' => $data['_google_place_id'] ?? null,
+            'google_rating' => $data['_google_rating'] ?? null,
+            'google_reviews_count' => $data['_google_reviews_count'] ?? null,
+            'combined_rating' => $data['_google_rating'] ?? null,
+            'combined_reviews_count' => isset($data['_google_rating'])
+                ? max(0, (int) ($data['_google_reviews_count'] ?? 0))
+                : 0,
+            'phone' => $data['_google_phone'] ?? null,
+            'website' => $data['_google_website'] ?? null,
+            'google_types' => isset($data['_google_types']) ? json_encode($data['_google_types']) : null,
         ];
     }
 
@@ -278,7 +294,7 @@ class PlacesSeeder extends Seeder
         $pattern = '/(\d{1,2}:\d{2})\s*(ص|م|AM|PM|am|pm)\s*[–\-–]\s*(\d{1,2}:\d{2})\s*(ص|م|AM|PM|am|pm)/u';
         if (preg_match($pattern, $raw, $m)) {
             return [
-                'opens_at'  => $this->to24h($m[1], $m[2]),
+                'opens_at' => $this->to24h($m[1], $m[2]),
                 'closes_at' => $this->to24h($m[3], $m[4]),
                 'is_closed' => false,
             ];

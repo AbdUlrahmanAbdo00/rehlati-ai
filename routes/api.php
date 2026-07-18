@@ -2,17 +2,19 @@
 
 use App\Http\Controllers\API\Admin\AdminPlaceController;
 use App\Http\Controllers\API\AuthController;
+use App\Http\Controllers\API\ChatMessageController;
+use App\Http\Controllers\API\ChatSessionController;
+use App\Http\Controllers\API\FavoriteController;
 use App\Http\Controllers\API\GovernorateController;
 use App\Http\Controllers\API\InteractionController;
 use App\Http\Controllers\API\PlaceController;
+use App\Http\Controllers\API\PlaceRatingController;
+use App\Http\Controllers\API\PlanController;
+use App\Http\Controllers\API\ProfileController;
 use App\Http\Controllers\API\RecommendationController;
+use App\Http\Controllers\API\RecommendationImpressionController;
 use App\Http\Controllers\API\RecommendationInteractionController;
 use App\Http\Controllers\API\UserPreferenceController;
-use App\Http\Controllers\API\ProfileController;
-use App\Http\Controllers\API\FavoriteController;
-use App\Http\Controllers\API\ChatSessionController;
-use App\Http\Controllers\API\ChatMessageController;
-use App\Http\Controllers\API\PlanController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('auth')->group(function (): void {
@@ -24,15 +26,21 @@ Route::prefix('auth')->group(function (): void {
 
 Route::get('governorates', [GovernorateController::class, 'index']);
 Route::get('places/search', [PlaceController::class, 'search']);
+Route::get('places/{place}/ratings', [PlaceRatingController::class, 'index'])->whereNumber('place');
 Route::get('places/{id}', [PlaceController::class, 'show'])->whereNumber('id');
 Route::get('places', [PlaceController::class, 'index']);
 
 Route::middleware('auth:api')->group(function (): void {
 
     Route::post('places', [PlaceController::class, 'store']);
+    Route::get('places/{place}/rating', [PlaceRatingController::class, 'showMine'])->whereNumber('place');
+    Route::put('places/{place}/rating', [PlaceRatingController::class, 'upsert'])->whereNumber('place');
+    Route::delete('places/{place}/rating', [PlaceRatingController::class, 'destroy'])->whereNumber('place');
     Route::post('interactions', [InteractionController::class, 'store']);
     Route::get('recommendations', [RecommendationController::class, 'index']);
     Route::get('recommendations/algorithms', [RecommendationController::class, 'algorithms']);
+    Route::get('recommendations/metrics', [RecommendationController::class, 'metrics']);
+    Route::post('recommendations/impressions', [RecommendationImpressionController::class, 'store']);
     Route::post('recommendation/interactions', [RecommendationInteractionController::class, 'store']);
     Route::get('recommendation/behavior-profile', [RecommendationInteractionController::class, 'behaviorProfile']);
 
@@ -81,7 +89,3 @@ Route::prefix('admin')
         Route::patch('places/{id}/approve', [AdminPlaceController::class, 'approve'])->whereNumber('id');
         Route::patch('places/{id}', [AdminPlaceController::class, 'update'])->whereNumber('id');
     });
-
-
-
-

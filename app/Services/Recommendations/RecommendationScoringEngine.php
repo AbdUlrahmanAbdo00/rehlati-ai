@@ -4,7 +4,6 @@ namespace App\Services\Recommendations;
 
 use App\Models\Place;
 use App\Models\User;
-use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use InvalidArgumentException;
 
@@ -31,183 +30,211 @@ class RecommendationScoringEngine
         'diversity_bonus',
     ];
 
-    public function __construct(private readonly BehaviorAnalyzer $behaviorAnalyzer)
-    {
-    }
+    private const COLD_START_COMPONENTS = [
+        'behavior_match',
+        'preference_match',
+        'place_quality',
+        'popularity',
+        'google_rating',
+    ];
 
-    /**
-     * @param array{
-     *   limit?: int,
-     *   city?: string,
-     *   governorate?: string,
-     *   category?: string,
-     *   budget_tier?: string,
-     *   group_type?: string,
-     *   lat?: float,
-     *   lng?: float,
-     *   radius_km?: float,
-     * } $filters
-     *
-     * @return array{
-     *   algorithm_version: string,
-     *   algorithm_name: string|null,
-     *   items: \Illuminate\Support\Collection<int, array{
-     *     place: \App\Models\Place,
-     *     final_score: float,
-     *     score: float,
-     *     score_breakdown: array<string, float>
-     *   }>
-     * }
-     */
+    public function __construct(private readonly BehaviorAnalyzer $behaviorAnalyzer) {}
+
     public function recommend(User $user, array $filters = [], ?string $algorithmVersion = null): array
     {
         $algorithmVersion ??= (string) config('recommendations.default_algorithm');
         $algorithm = $this->algorithm($algorithmVersion);
-        $weights = $this->normalizeWeights($algorithm['weights'] ?? []);
-
+        $algorithmWeights = $this->normalizeWeights($algorithm['weights'] ?? []);
         $analysis = $this->behaviorAnalyzer->analyze($user->id);
-        $behaviorProfile = $analysis['behavior_profile'] ?? [];
-        $isColdStart = $this->isColdStart($behaviorProfile);
+        $state = (string) ($analysis['user_state'] ?? 'pure_cold_start');
 
         $places = $this->candidateQuery($filters)->with(['images'])->get();
-
         if ($places->isEmpty()) {
-            return [
-                'algorithm_version' => $algorithmVersion,
-                'algorithm_name' => $algorithm['name'] ?? null,
-                'items' => collect(),
-            ];
+            return $this->emptyResult($algorithmVersion, $algorithm, $analysis);
         }
 
-        $categoryCounts = $places
-            ->pluck('category')
-            ->map(fn ($category) => $category ?: 'unknown')
-            ->countBy()
-            ->all();
+        $rawItems = $places
+            ->map(fn (Place $place): array => $this->scorePlace($place, $analysis, $state, $algorithmWeights))
+            ->sortByDesc('raw_score')
+            ->values()
+            ->map(function (array $item, int $index): array {
+                $item['raw_rank'] = $index + 1;
 
-        $items = $places
-            ->map(function (Place $place) use ($weights, $behaviorProfile, $isColdStart, $categoryCounts): array {
-                $behaviorMatch = $isColdStart
-                    ? $this->coldStartBehaviorMatch($place)
-                    : $this->behaviorMatch($behaviorProfile, $place);
+                return $item;
+            });
 
-                $placeQuality = $this->placeQuality($place);
-                $popularity = $this->popularity($place);
-                $googleRating = $this->googleRating($place);
-                $diversityBonus = $this->diversityBonus($place, $categoryCounts);
-
-                $finalScore = (
-                    ($weights['behavior_match'] * $behaviorMatch)
-                    + ($weights['place_quality'] * $placeQuality)
-                    + ($weights['popularity'] * $popularity)
-                    + ($weights['google_rating'] * $googleRating)
-                    + ($weights['diversity_bonus'] * $diversityBonus)
-                );
-
-                return [
-                    'place' => $place,
-                    'final_score' => round($finalScore, 4),
-                    'score' => round($finalScore, 4),
-                    'score_breakdown' => [
-                        'behavior_match' => round($behaviorMatch, 4),
-                        'place_quality' => round($placeQuality, 4),
-                        'popularity' => round($popularity, 4),
-                        'google_rating' => round($googleRating, 4),
-                        'diversity_bonus' => round($diversityBonus, 4),
-                    ],
-                ];
-            })
-            ->sortByDesc('final_score')
-            ->values();
+        $items = $this->rerankForDiversity($rawItems, $algorithmWeights['diversity_bonus']);
 
         return [
             'algorithm_version' => $algorithmVersion,
             'algorithm_name' => $algorithm['name'] ?? null,
+            'interaction_weights_version' => $analysis['interaction_weights_version'],
+            'user_state' => $state,
+            'profile_confidence' => $analysis['confidence'],
             'items' => $items,
         ];
     }
 
-    /**
-     * @return array<int, array{
-     *   key: string,
-     *   name: string,
-     *   description: string,
-     *   weights: array<string, float>
-     * }>
-     */
     public function availableAlgorithms(): array
     {
-        $algorithms = (array) config('recommendations.algorithms', []);
-
-        return collect($algorithms)->map(function (array $definition, string $key): array {
-            return [
-                'key' => $key,
-                'name' => (string) ($definition['name'] ?? $key),
-                'description' => (string) ($definition['description'] ?? ''),
-                'weights' => $this->normalizeWeights($definition['weights'] ?? []),
-            ];
-        })->values()->all();
+        return collect((array) config('recommendations.algorithms', []))
+            ->map(function (array $definition, string $key): array {
+                return [
+                    'key' => $key,
+                    'name' => (string) ($definition['name'] ?? $key),
+                    'description' => (string) ($definition['description'] ?? ''),
+                    'weights' => $this->normalizeWeights($definition['weights'] ?? []),
+                ];
+            })->values()->all();
     }
 
-    /**
-     * @param array{
-     *   limit?: int,
-     *   city?: string,
-     *   governorate?: string,
-     *   category?: string,
-     *   budget_tier?: string,
-     *   group_type?: string,
-     *   lat?: float,
-     *   lng?: float,
-     *   radius_km?: float,
-     * } $filters
-     */
-    private function candidateQuery(array $filters)
+    private function scorePlace(Place $place, array $analysis, string $state, array $algorithmWeights): array
     {
-        $query = Place::query()
-            ->where('status', 'Approved')
-            ->where('safety_status', 'open');
+        $behaviorMatch = $this->behaviorMatch($analysis['behavior_profile'] ?? [], $place);
+        $preferenceMatch = $this->preferenceMatch($analysis['preference_profile'] ?? [], $place);
+        $confidence = (float) ($analysis['confidence'] ?? 0.0);
+        $personalizationMatch = empty($analysis['preference_profile'])
+            ? $behaviorMatch
+            : (($confidence * $behaviorMatch) + ((1 - $confidence) * $preferenceMatch));
+        $placeQuality = $this->placeQuality($place);
+        $popularity = $this->popularity($place);
+        $googleRating = $this->googleRating($place);
 
-        if (! empty($filters['city'])) {
-            $query->where('city', $filters['city']);
+        $components = [
+            'behavior_match' => $state === 'behavioral_user' ? $personalizationMatch : $behaviorMatch,
+            'preference_match' => $preferenceMatch,
+            'place_quality' => $placeQuality,
+            'popularity' => $popularity,
+            'google_rating' => $googleRating,
+        ];
+
+        $weights = $state === 'behavioral_user'
+            ? [
+                'behavior_match' => $algorithmWeights['behavior_match'],
+                'preference_match' => 0.0,
+                'place_quality' => $algorithmWeights['place_quality'],
+                'popularity' => $algorithmWeights['popularity'],
+                'google_rating' => $algorithmWeights['google_rating'],
+            ]
+            : $this->coldStartWeights($state);
+
+        $weighted = [];
+        foreach ($components as $key => $value) {
+            $weighted[$key] = ($weights[$key] ?? 0.0) * $value;
         }
+        $rawScore = array_sum($weighted);
 
-        if (! empty($filters['governorate'])) {
-            $query->where('governorate', $filters['governorate']);
-        }
-
-        if (! empty($filters['category'])) {
-            $query->where('category', $filters['category']);
-        }
-
-        if (! empty($filters['budget_tier'])) {
-            $query->where('budget_tier', $filters['budget_tier']);
-        }
-
-        return $query;
+        return [
+            'place' => $place,
+            'raw_score' => round($rawScore, 4),
+            'final_score' => round($rawScore, 4),
+            'score' => round($rawScore, 4),
+            'raw_rank' => 0,
+            'final_rank' => 0,
+            'reason_codes' => [],
+            'score_breakdown' => [
+                'behavior_match' => round($behaviorMatch, 4),
+                'preference_match' => round($preferenceMatch, 4),
+                'personalization_match' => round($personalizationMatch, 4),
+                'place_quality' => round($placeQuality, 4),
+                'popularity' => round($popularity, 4),
+                'google_rating' => round($googleRating, 4),
+                'diversity_bonus' => 0.0,
+                'formula_weights' => collect($weights)->map(fn ($weight) => round((float) $weight, 4))->all(),
+                'weighted_components' => collect($weighted)->map(fn ($value) => round((float) $value, 4))->all(),
+            ],
+            '_user_state' => $state,
+        ];
     }
 
-    /**
-     * @param array<string, mixed> $behaviorProfile
-     */
-    private function isColdStart(array $behaviorProfile): bool
+    private function rerankForDiversity(Collection $rawItems, float $diversityWeight): Collection
     {
-        if (empty($behaviorProfile)) {
-            return true;
+        $remaining = $rawItems->values();
+        $selected = collect();
+        $categoryCounts = [];
+        $diversityWeight = max(0.0, $diversityWeight);
+        $floor = min(1.0, max(0.0, (float) config('recommendations.reranking.seen_category_bonus_floor', 0.20)));
+
+        while ($remaining->isNotEmpty()) {
+            $evaluated = $remaining->map(function (array $item) use ($categoryCounts, $diversityWeight, $floor): array {
+                $category = $item['place']->category ?: 'unknown';
+                $seenCount = (int) ($categoryCounts[$category] ?? 0);
+                $diversityBonus = $seenCount === 0 ? 1.0 : max($floor, 1 / ($seenCount + 1));
+                $item['_diversity_bonus'] = $diversityBonus;
+                $item['_rerank_score'] = min(1.0, $item['raw_score'] + ($diversityWeight * $diversityBonus));
+
+                return $item;
+            })->sort(function (array $left, array $right): int {
+                return [$right['_rerank_score'], -$right['raw_rank']]
+                    <=> [$left['_rerank_score'], -$left['raw_rank']];
+            })->values();
+
+            $winner = $evaluated->first();
+            $category = $winner['place']->category ?: 'unknown';
+            $categoryCounts[$category] = (int) ($categoryCounts[$category] ?? 0) + 1;
+            $winner['final_rank'] = $selected->count() + 1;
+            $winner['final_score'] = round($winner['_rerank_score'], 4);
+            $winner['score'] = $winner['final_score'];
+            $winner['score_breakdown']['diversity_bonus'] = round($winner['_diversity_bonus'], 4);
+            $winner['reason_codes'] = $this->reasonCodes($winner);
+            unset($winner['_rerank_score'], $winner['_diversity_bonus'], $winner['_user_state']);
+            $selected->push($winner);
+
+            $remaining = $remaining
+                ->reject(fn (array $item): bool => $item['place']->id === $winner['place']->id)
+                ->values();
         }
 
-        foreach ($behaviorProfile as $value) {
-            if (is_numeric($value) && (float) $value > 0) {
-                return false;
-            }
-        }
-
-        return true;
+        return $selected;
     }
 
-    /**
-     * @param array<string, mixed> $behaviorProfile
-     */
+    private function reasonCodes(array $item): array
+    {
+        $breakdown = $item['score_breakdown'];
+        $reasons = [];
+
+        if ($item['_user_state'] === 'pure_cold_start') {
+            $reasons[] = 'cold_start_quality_fallback';
+        }
+        if ($breakdown['preference_match'] >= 0.6) {
+            $reasons[] = 'matches_stated_preferences';
+        }
+        if ($item['_user_state'] === 'behavioral_user' && $breakdown['behavior_match'] >= 0.5) {
+            $reasons[] = 'matches_behavior_history';
+        }
+        if ($breakdown['place_quality'] >= 0.7) {
+            $reasons[] = 'high_place_quality';
+        }
+        if ($breakdown['popularity'] >= 0.7) {
+            $reasons[] = 'popular_place';
+        }
+        if ($breakdown['google_rating'] >= 0.8) {
+            $reasons[] = 'high_combined_rating';
+        }
+        if ($breakdown['diversity_bonus'] >= 1.0 && $item['final_rank'] < $item['raw_rank']) {
+            $reasons[] = 'category_diversity';
+        }
+
+        return $reasons !== [] ? $reasons : ['balanced_recommendation'];
+    }
+
+    private function coldStartWeights(string $state): array
+    {
+        $configured = (array) config("recommendations.cold_start_weights.{$state}", []);
+        $missing = array_diff(self::COLD_START_COMPONENTS, array_keys($configured));
+        if ($missing !== []) {
+            throw new InvalidArgumentException('Cold-start weights are missing: '.implode(', ', $missing));
+        }
+
+        $weights = collect($configured)->map(fn ($weight): float => (float) $weight)->all();
+        $sum = array_sum($weights);
+        if ($sum <= 0) {
+            throw new InvalidArgumentException("Cold-start weights for [{$state}] must sum to a positive number.");
+        }
+
+        return collect($weights)->map(fn ($weight): float => $weight / $sum)->all();
+    }
+
     private function behaviorMatch(array $behaviorProfile, Place $place): float
     {
         $placeScores = $place->scores ?? [];
@@ -219,19 +246,20 @@ class RecommendationScoringEngine
                 continue;
             }
 
-            $profileValue = $this->normalizeScore((float) $behaviorProfile[$profileKey]);
+            $rawProfileValue = (float) $behaviorProfile[$profileKey];
+            $profileValue = abs($rawProfileValue) > 1 ? $rawProfileValue / 100 : $rawProfileValue;
+            $profileValue = max(-1.0, min(1.0, $profileValue));
             $placeValue = $this->normalizeScore((float) ($placeScores[$placeKey] ?? 0));
-
             $sum += $profileValue * $placeValue;
             $count++;
         }
 
-        return $count > 0 ? $sum / $count : 0.0;
+        return $count > 0 ? min(1.0, max(0.0, $sum / $count)) : 0.0;
     }
 
-    private function coldStartBehaviorMatch(Place $place): float
+    private function preferenceMatch(array $preferenceProfile, Place $place): float
     {
-        return ($this->placeQuality($place) + $this->popularity($place) + $this->googleRating($place)) / 3;
+        return min(1.0, max(0.0, (float) ($preferenceProfile[$place->category] ?? 0.0)));
     }
 
     private function placeQuality(Place $place): float
@@ -254,33 +282,24 @@ class RecommendationScoringEngine
 
     private function googleRating(Place $place): float
     {
-        $rating = $place->google_rating;
+        $rating = $place->combined_rating ?? $place->google_rating;
 
         return is_numeric($rating) ? min(1.0, max(0.0, (float) $rating / 5)) : 0.0;
     }
 
-    /**
-     * Gives rare categories a higher bonus than frequent ones.
-     *
-     * @param array<string, int> $categoryCounts
-     */
-    private function diversityBonus(Place $place, array $categoryCounts): float
+    private function candidateQuery(array $filters)
     {
-        $category = $place->category ?: 'unknown';
-        $count = (int) ($categoryCounts[$category] ?? 1);
-        $maxCount = max($categoryCounts ?: [1]);
+        $query = Place::query()->where('status', 'Approved')->where('safety_status', 'open');
 
-        if ($maxCount <= 1) {
-            return 0.0;
+        foreach (['city', 'governorate', 'category', 'budget_tier'] as $filter) {
+            if (! empty($filters[$filter])) {
+                $query->where($filter, $filters[$filter]);
+            }
         }
 
-        return 1.0 - (($count - 1) / ($maxCount - 1));
+        return $query;
     }
 
-    /**
-     * @param array<string, mixed> $weights
-     * @return array<string, float>
-     */
     private function normalizeWeights(array $weights): array
     {
         $missing = array_values(array_diff(self::REQUIRED_WEIGHTS, array_keys($weights)));
@@ -290,11 +309,10 @@ class RecommendationScoringEngine
 
         $normalized = [];
         foreach (self::REQUIRED_WEIGHTS as $key) {
-            $value = $weights[$key];
-            if (! is_numeric($value)) {
+            if (! is_numeric($weights[$key])) {
                 throw new InvalidArgumentException("Recommendation weight [{$key}] must be numeric.");
             }
-            $normalized[$key] = (float) $value;
+            $normalized[$key] = (float) $weights[$key];
         }
 
         $sum = array_sum($normalized);
@@ -302,16 +320,9 @@ class RecommendationScoringEngine
             throw new InvalidArgumentException('Recommendation algorithm weights must sum to a positive number.');
         }
 
-        foreach ($normalized as $key => $value) {
-            $normalized[$key] = $value / $sum;
-        }
-
-        return $normalized;
+        return collect($normalized)->map(fn ($weight): float => $weight / $sum)->all();
     }
 
-    /**
-     * @return array{name: string, description: string, weights: array<string, mixed>}
-     */
     private function algorithm(string $algorithmVersion): array
     {
         $algorithms = (array) config('recommendations.algorithms', []);
@@ -320,6 +331,18 @@ class RecommendationScoringEngine
         }
 
         return $algorithms[$algorithmVersion];
+    }
+
+    private function emptyResult(string $algorithmVersion, array $algorithm, array $analysis): array
+    {
+        return [
+            'algorithm_version' => $algorithmVersion,
+            'algorithm_name' => $algorithm['name'] ?? null,
+            'interaction_weights_version' => $analysis['interaction_weights_version'],
+            'user_state' => $analysis['user_state'],
+            'profile_confidence' => $analysis['confidence'],
+            'items' => collect(),
+        ];
     }
 
     private function normalizeScore(float $value): float

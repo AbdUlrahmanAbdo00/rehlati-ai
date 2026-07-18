@@ -18,6 +18,7 @@ class PlaceRating extends Model
     ];
 
     protected $casts = [
+        'rating' => 'integer',
         'visited_at' => 'date',
     ];
 

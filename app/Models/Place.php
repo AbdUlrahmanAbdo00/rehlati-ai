@@ -37,19 +37,23 @@ class Place extends Model
         'popularity_score', 'safety_status', 'status', 'added_by',
         'scores', 'group_suitability', 'ai_recommendation_reason',
         'google_place_id', 'google_rating', 'google_reviews_count',
+        'combined_rating', 'combined_reviews_count',
         'phone', 'website', 'google_types',
     ];
 
     protected $casts = [
-        'latitude'          => 'decimal:8',
-        'longitude'         => 'decimal:8',
-        'best_seasons'      => 'array',
-        'has_live_events'   => 'boolean',
-        'outdoor_seating'   => 'boolean',
-        'has_restroom'      => 'boolean',
-        'scores'            => 'array',
+        'latitude' => 'decimal:8',
+        'longitude' => 'decimal:8',
+        'best_seasons' => 'array',
+        'has_live_events' => 'boolean',
+        'outdoor_seating' => 'boolean',
+        'has_restroom' => 'boolean',
+        'scores' => 'array',
         'group_suitability' => 'array',
-        'google_types'      => 'array',
+        'google_types' => 'array',
+        'google_rating' => 'float',
+        'combined_rating' => 'float',
+        'combined_reviews_count' => 'integer',
     ];
 
     public function images()
@@ -82,6 +86,11 @@ class Place extends Model
         return $this->hasMany(PlaceRating::class);
     }
 
+    public function recommendationResults()
+    {
+        return $this->hasMany(RecommendationResult::class);
+    }
+
     public function reels()
     {
         return $this->hasMany(PlaceReel::class)->orderByDesc('likes_count');
@@ -107,5 +116,26 @@ class Place extends Model
         return round($this->ratings()->avg('rating') ?? 0, 1);
     }
 
-    
+    public function recalculateCombinedRating(): void
+    {
+        $localCount = $this->ratings()->count();
+        $localSum = (float) $this->ratings()->sum('rating');
+        $googleRating = $this->google_rating !== null ? (float) $this->google_rating : null;
+        $googleCount = $googleRating !== null
+            ? max(0, (int) ($this->google_reviews_count ?? 0))
+            : 0;
+        $combinedCount = $googleCount + $localCount;
+
+        if ($combinedCount > 0) {
+            $weightedGoogleSum = $googleRating !== null ? $googleRating * $googleCount : 0.0;
+            $combinedRating = ($weightedGoogleSum + $localSum) / $combinedCount;
+        } else {
+            $combinedRating = $googleRating;
+        }
+
+        $this->forceFill([
+            'combined_rating' => $combinedRating !== null ? round($combinedRating, 2) : null,
+            'combined_reviews_count' => $combinedCount,
+        ])->save();
+    }
 }

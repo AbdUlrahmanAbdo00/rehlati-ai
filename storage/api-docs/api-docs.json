@@ -609,6 +609,7 @@
                                         "nullable": true
                                     },
                                     "metadata": {
+                                        "description": "Set behavior_action to place_view or itinerary_add only after a real UI action; IDs alone do not create behavior signals",
                                         "type": "object",
                                         "nullable": true
                                     }
@@ -910,6 +911,106 @@
                     },
                     "404": {
                         "description": "Not found"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/favorites": {
+            "get": {
+                "tags": [
+                    "Favorites"
+                ],
+                "summary": "List current favorites",
+                "description": "Uses the latest favorite_add/favorite_remove state for each place.",
+                "operationId": "fa65429b6f5093ac9ea31d675530da96",
+                "responses": {
+                    "200": {
+                        "description": "Current favorite places"
+                    },
+                    "401": {
+                        "description": "Unauthenticated"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/favorites/{placeId}": {
+            "post": {
+                "tags": [
+                    "Favorites"
+                ],
+                "summary": "Add a favorite",
+                "operationId": "7a6946930b0f6744bda0effc9bf05b97",
+                "parameters": [
+                    {
+                        "name": "placeId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "X-Recommendation-Request-UUID",
+                        "in": "header",
+                        "description": "Supply with X-Recommendation-Result-UUID when saving from recommendations",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    },
+                    {
+                        "name": "X-Recommendation-Result-UUID",
+                        "in": "header",
+                        "description": "Supply with X-Recommendation-Request-UUID when saving from recommendations",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Favorite added idempotently"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            },
+            "delete": {
+                "tags": [
+                    "Favorites"
+                ],
+                "summary": "Remove a favorite",
+                "description": "Records a neutral favorite_remove event and preserves behavior history.",
+                "operationId": "11c70d1e79c51523b084c2172569247d",
+                "parameters": [
+                    {
+                        "name": "placeId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Favorite removed idempotently"
                     }
                 },
                 "security": [
@@ -1305,6 +1406,25 @@
                             "type": "integer",
                             "example": 1
                         }
+                    },
+                    {
+                        "name": "X-Event-UUID",
+                        "in": "header",
+                        "description": "Optional idempotency UUID for authenticated behavior tracking",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    },
+                    {
+                        "name": "X-Session-Id",
+                        "in": "header",
+                        "description": "Suppresses repeated place views within 15 minutes",
+                        "required": false,
+                        "schema": {
+                            "type": "string"
+                        }
                     }
                 ],
                 "responses": {
@@ -1337,6 +1457,16 @@
                             "minLength": 2,
                             "example": "متحف"
                         }
+                    },
+                    {
+                        "name": "X-Event-UUID",
+                        "in": "header",
+                        "description": "Optional idempotency UUID for authenticated search tracking",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
                     }
                 ],
                 "responses": {
@@ -1347,6 +1477,164 @@
                         "description": "Query too short or missing"
                     }
                 }
+            }
+        },
+        "/places/{id}/ratings": {
+            "get": {
+                "tags": [
+                    "Place Ratings"
+                ],
+                "summary": "List local ratings and reviews",
+                "operationId": "48f4b4a7a711ae9313a83b5a58ffd90d",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Paginated local ratings"
+                    },
+                    "404": {
+                        "description": "Approved place not found"
+                    }
+                }
+            }
+        },
+        "/places/{id}/rating": {
+            "get": {
+                "tags": [
+                    "Place Ratings"
+                ],
+                "summary": "Get the authenticated user's rating",
+                "operationId": "886f1b3c4837deea8b16d7885cf27ad2",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "User rating or null"
+                    },
+                    "401": {
+                        "description": "Unauthenticated"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            },
+            "put": {
+                "tags": [
+                    "Place Ratings"
+                ],
+                "summary": "Create or update the authenticated user's rating",
+                "description": "Keeps Google values unchanged and recalculates combined_rating = (google_rating * google_reviews_count + local rating sum) / combined_reviews_count.",
+                "operationId": "e1ff95b474c4a383b80b2e45df0a6c2a",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "required": [
+                                    "rating"
+                                ],
+                                "properties": {
+                                    "rating": {
+                                        "type": "integer",
+                                        "maximum": 5,
+                                        "minimum": 1,
+                                        "example": 5
+                                    },
+                                    "review_text": {
+                                        "type": "string",
+                                        "nullable": true
+                                    },
+                                    "visited_at": {
+                                        "type": "string",
+                                        "format": "date",
+                                        "nullable": true
+                                    },
+                                    "event_uuid": {
+                                        "type": "string",
+                                        "format": "uuid",
+                                        "nullable": true
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Rating saved and combined aggregate recalculated"
+                    },
+                    "401": {
+                        "description": "Unauthenticated"
+                    },
+                    "422": {
+                        "description": "Validation error"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            },
+            "delete": {
+                "tags": [
+                    "Place Ratings"
+                ],
+                "summary": "Delete the authenticated user's rating",
+                "operationId": "ff0a4c2abf8e68cfa5123eb73f871458",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Rating deleted and aggregate recalculated"
+                    },
+                    "404": {
+                        "description": "Rating not found"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
             }
         },
         "/plans": {
@@ -1778,6 +2066,16 @@
                         }
                     },
                     {
+                        "name": "X-Request-UUID",
+                        "in": "header",
+                        "description": "Optional correlation UUID; Laravel generates one when omitted",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    },
+                    {
                         "name": "city",
                         "in": "query",
                         "required": false,
@@ -1839,6 +2137,10 @@
                             "application/json": {
                                 "schema": {
                                     "properties": {
+                                        "request_uuid": {
+                                            "type": "string",
+                                            "format": "uuid"
+                                        },
                                         "algorithm_version": {
                                             "type": "string",
                                             "example": "rule_v1"
@@ -1848,14 +2150,59 @@
                                             "example": "Balanced Rule-Based Ranking",
                                             "nullable": true
                                         },
+                                        "interaction_weights_version": {
+                                            "type": "string",
+                                            "example": "interaction_v1"
+                                        },
+                                        "user_state": {
+                                            "type": "string",
+                                            "enum": [
+                                                "pure_cold_start",
+                                                "preference_cold_start",
+                                                "behavioral_user"
+                                            ]
+                                        },
+                                        "profile_confidence": {
+                                            "type": "number",
+                                            "format": "float",
+                                            "example": 0.72
+                                        },
+                                        "fallback_used": {
+                                            "type": "boolean",
+                                            "example": false
+                                        },
                                         "data": {
                                             "type": "array",
                                             "items": {
                                                 "properties": {
+                                                    "result_uuid": {
+                                                        "type": "string",
+                                                        "format": "uuid"
+                                                    },
                                                     "final_score": {
                                                         "type": "number",
                                                         "format": "float",
                                                         "example": 0.7812
+                                                    },
+                                                    "raw_score": {
+                                                        "type": "number",
+                                                        "format": "float",
+                                                        "example": 0.7412
+                                                    },
+                                                    "raw_rank": {
+                                                        "type": "integer",
+                                                        "example": 2
+                                                    },
+                                                    "final_rank": {
+                                                        "type": "integer",
+                                                        "example": 1
+                                                    },
+                                                    "reason_codes": {
+                                                        "type": "array",
+                                                        "items": {
+                                                            "type": "string",
+                                                            "example": "matches_behavior_history"
+                                                        }
                                                     },
                                                     "score": {
                                                         "description": "Backward-compatible alias for final_score",
@@ -1870,6 +2217,16 @@
                                                                 "format": "float",
                                                                 "example": 0.82
                                                             },
+                                                            "preference_match": {
+                                                                "type": "number",
+                                                                "format": "float",
+                                                                "example": 0.7
+                                                            },
+                                                            "personalization_match": {
+                                                                "type": "number",
+                                                                "format": "float",
+                                                                "example": 0.79
+                                                            },
                                                             "place_quality": {
                                                                 "type": "number",
                                                                 "format": "float",
@@ -1881,6 +2238,7 @@
                                                                 "example": 0.66
                                                             },
                                                             "google_rating": {
+                                                                "description": "Backward-compatible key containing the normalized combined Google + local rating",
                                                                 "type": "number",
                                                                 "format": "float",
                                                                 "example": 0.86
@@ -1910,6 +2268,14 @@
                                                 "limit": {
                                                     "type": "integer",
                                                     "example": 10
+                                                },
+                                                "candidate_count": {
+                                                    "type": "integer",
+                                                    "example": 150
+                                                },
+                                                "duration_ms": {
+                                                    "type": "integer",
+                                                    "example": 37
                                                 },
                                                 "city": {
                                                     "type": "string",
@@ -1972,6 +2338,10 @@
                                             "type": "string",
                                             "example": "rule_v1"
                                         },
+                                        "interaction_weights_version": {
+                                            "type": "string",
+                                            "example": "interaction_v1"
+                                        },
                                         "algorithms": {
                                             "type": "array",
                                             "items": {
@@ -2012,6 +2382,116 @@
                 ]
             }
         },
+        "/recommendations/metrics": {
+            "get": {
+                "tags": [
+                    "Recommendations"
+                ],
+                "summary": "Get the authenticated user's recommendation funnel metrics",
+                "operationId": "b34ff44110c52f23a72a152245e7811c",
+                "responses": {
+                    "200": {
+                        "description": "Requests, impressions, clicks, conversions, CTR, and conversion rate"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/recommendations/impressions": {
+            "post": {
+                "tags": [
+                    "Recommendations"
+                ],
+                "summary": "Record recommendation items that became visible",
+                "description": "Send only after items are actually visible. Both the batch and each item require unique event UUIDs for idempotency.",
+                "operationId": "d0aa6b5b37b94b46f5883fc99b7be44d",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "required": [
+                                    "request_uuid",
+                                    "event_uuid",
+                                    "impressions"
+                                ],
+                                "properties": {
+                                    "request_uuid": {
+                                        "type": "string",
+                                        "format": "uuid"
+                                    },
+                                    "event_uuid": {
+                                        "description": "Batch idempotency key",
+                                        "type": "string",
+                                        "format": "uuid"
+                                    },
+                                    "source": {
+                                        "type": "string",
+                                        "example": "recommendations.list"
+                                    },
+                                    "visible_at": {
+                                        "type": "string",
+                                        "format": "date-time"
+                                    },
+                                    "impressions": {
+                                        "type": "array",
+                                        "items": {
+                                            "required": [
+                                                "result_uuid",
+                                                "event_uuid"
+                                            ],
+                                            "properties": {
+                                                "result_uuid": {
+                                                    "type": "string",
+                                                    "format": "uuid"
+                                                },
+                                                "event_uuid": {
+                                                    "type": "string",
+                                                    "format": "uuid"
+                                                },
+                                                "position": {
+                                                    "type": "integer",
+                                                    "example": 1
+                                                },
+                                                "duration_ms": {
+                                                    "type": "integer",
+                                                    "example": 2500
+                                                }
+                                            },
+                                            "type": "object"
+                                        }
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "Impressions recorded"
+                    },
+                    "200": {
+                        "description": "Idempotent batch replay"
+                    },
+                    "401": {
+                        "description": "Unauthenticated"
+                    },
+                    "422": {
+                        "description": "Validation or ownership error"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
         "/recommendation/interactions": {
             "post": {
                 "tags": [
@@ -2025,7 +2505,8 @@
                         "application/json": {
                             "schema": {
                                 "required": [
-                                    "interaction_type"
+                                    "interaction_type",
+                                    "event_uuid"
                                 ],
                                 "properties": {
                                     "place_id": {
@@ -2044,10 +2525,12 @@
                                             "search",
                                             "share",
                                             "itinerary_add",
+                                            "itinerary_remove",
                                             "favorite_add",
                                             "favorite_remove",
                                             "review_create",
-                                            "rating_create"
+                                            "rating_create",
+                                            "not_interested"
                                         ],
                                         "example": "place_view"
                                     },
@@ -2058,6 +2541,34 @@
                                     },
                                     "metadata": {
                                         "type": "object",
+                                        "nullable": true
+                                    },
+                                    "event_uuid": {
+                                        "description": "Required idempotency key; reuse the same UUID when retrying the same event",
+                                        "type": "string",
+                                        "format": "uuid"
+                                    },
+                                    "request_uuid": {
+                                        "type": "string",
+                                        "format": "uuid",
+                                        "nullable": true
+                                    },
+                                    "result_uuid": {
+                                        "type": "string",
+                                        "format": "uuid",
+                                        "nullable": true
+                                    },
+                                    "duration_ms": {
+                                        "type": "integer",
+                                        "nullable": true
+                                    },
+                                    "occurred_at": {
+                                        "type": "string",
+                                        "format": "date-time",
+                                        "nullable": true
+                                    },
+                                    "session_id": {
+                                        "type": "string",
                                         "nullable": true
                                     }
                                 },
@@ -2105,6 +2616,12 @@
                                         "behavior_profile": {
                                             "type": "object"
                                         },
+                                        "profile_dimensions": {
+                                            "type": "object"
+                                        },
+                                        "preference_profile": {
+                                            "type": "object"
+                                        },
                                         "top_interests": {
                                             "type": "array",
                                             "items": {
@@ -2114,6 +2631,36 @@
                                         "interactions_count": {
                                             "type": "integer",
                                             "example": 20
+                                        },
+                                        "effective_interactions_count": {
+                                            "type": "integer",
+                                            "example": 12
+                                        },
+                                        "confidence": {
+                                            "type": "number",
+                                            "format": "float",
+                                            "example": 0.72
+                                        },
+                                        "user_state": {
+                                            "type": "string",
+                                            "enum": [
+                                                "pure_cold_start",
+                                                "preference_cold_start",
+                                                "behavioral_user"
+                                            ]
+                                        },
+                                        "signal_summary": {
+                                            "type": "object"
+                                        },
+                                        "interaction_weights_version": {
+                                            "type": "string",
+                                            "example": "interaction_v1"
+                                        },
+                                        "weight_versions": {
+                                            "type": "object"
+                                        },
+                                        "time_decay": {
+                                            "type": "object"
                                         }
                                     },
                                     "type": "object"
@@ -2434,6 +2981,10 @@
             "description": "Manage AI chat sessions for the authenticated user"
         },
         {
+            "name": "Favorites",
+            "description": "Favorite state backed by append-only behavior events"
+        },
+        {
             "name": "Governorates",
             "description": "List Syrian governorates with place counts"
         },
@@ -2444,6 +2995,10 @@
         {
             "name": "Places",
             "description": "Browse, search, and submit places"
+        },
+        {
+            "name": "Place Ratings",
+            "description": "Local ratings combined with the original Google aggregate using a weighted average"
         },
         {
             "name": "Plans",

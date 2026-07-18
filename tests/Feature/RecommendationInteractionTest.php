@@ -6,6 +6,7 @@ use App\Models\Place;
 use App\Models\User;
 use App\Models\UserInteraction;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Str;
 use Tests\TestCase;
 
 class RecommendationInteractionTest extends TestCase
@@ -24,6 +25,7 @@ class RecommendationInteractionTest extends TestCase
         $place = Place::factory()->create();
 
         $response = $this->postJson('/api/recommendation/interactions', [
+            'event_uuid' => (string) Str::uuid(),
             'place_id' => $place->id,
             'interaction_type' => 'place_view',
             'source' => 'place.show',
@@ -45,17 +47,26 @@ class RecommendationInteractionTest extends TestCase
     public function test_authenticated_user_can_record_recommendation_click(): void
     {
         $user = User::factory()->create();
-        $place = Place::factory()->create();
+        $place = Place::factory()->create([
+            'status' => 'Approved',
+            'safety_status' => 'open',
+        ]);
+        $recommendation = $this->getJson('/api/recommendations?limit=1', $this->jwtHeaders($user))
+            ->assertOk()
+            ->json();
 
         $this->postJson('/api/recommendation/interactions', [
-            'place_id' => $place->id,
+            'event_uuid' => (string) Str::uuid(),
+            'place_id' => $recommendation['data'][0]['place']['id'],
             'interaction_type' => 'recommendation_click',
             'source' => 'recommendations.index',
+            'request_uuid' => $recommendation['request_uuid'],
+            'result_uuid' => $recommendation['data'][0]['result_uuid'],
         ], $this->jwtHeaders($user))->assertCreated();
 
         $this->assertDatabaseHas('user_interactions', [
             'user_id' => $user->id,
-            'place_id' => $place->id,
+            'place_id' => $recommendation['data'][0]['place']['id'],
             'interaction_type' => 'recommendation_click',
         ]);
     }
@@ -65,6 +76,7 @@ class RecommendationInteractionTest extends TestCase
         $user = User::factory()->create();
 
         $this->postJson('/api/recommendation/interactions', [
+            'event_uuid' => (string) Str::uuid(),
             'interaction_type' => 'search',
             'source' => 'places.search',
             'metadata' => ['query' => 'Hama'],
@@ -82,6 +94,7 @@ class RecommendationInteractionTest extends TestCase
         $user = User::factory()->create();
 
         $this->postJson('/api/recommendation/interactions', [
+            'event_uuid' => (string) Str::uuid(),
             'interaction_type' => 'place_click',
         ], $this->jwtHeaders($user))->assertUnprocessable();
     }
@@ -91,6 +104,7 @@ class RecommendationInteractionTest extends TestCase
         $user = User::factory()->create();
 
         $this->postJson('/api/recommendation/interactions', [
+            'event_uuid' => (string) Str::uuid(),
             'interaction_type' => 'like',
         ], $this->jwtHeaders($user))->assertUnprocessable();
     }
@@ -115,9 +129,18 @@ class RecommendationInteractionTest extends TestCase
             ->assertOk()
             ->assertJsonStructure([
                 'user_id',
+                'user_state',
                 'behavior_profile',
+                'profile_dimensions',
+                'preference_profile',
                 'top_interests',
                 'interactions_count',
+                'effective_interactions_count',
+                'confidence',
+                'signal_summary',
+                'interaction_weights_version',
+                'weight_versions',
+                'time_decay',
             ]);
     }
 }

@@ -84,6 +84,16 @@ class User extends Authenticatable implements JWTSubject
         return $this->hasMany(UserInteraction::class);
     }
 
+    public function recommendationRequests()
+    {
+        return $this->hasMany(RecommendationRequest::class);
+    }
+
+    public function recommendationImpressionBatches()
+    {
+        return $this->hasMany(RecommendationImpressionBatch::class);
+    }
+
     public function ratings()
     {
         return $this->hasMany(PlaceRating::class);
