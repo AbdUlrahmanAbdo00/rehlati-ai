@@ -175,11 +175,12 @@ class PlacesSeeder extends Seeder
                 foreach (array_values($photos['google_photos']) as $idx => $photo) {
                     $photoName = $photo['photo_name'] ?? null;
                     if (! $photoName) continue;
+                    $imageUrl = $photo['image_url'] ?? $photo['url'] ?? $photo['path'] ?? $photoName;
 
                     PlaceImage::firstOrCreate(
                         ['place_id' => $place->id, 'photo_name' => $photoName],
                         [
-                            'image_url'    => null,
+                            'image_url'    => $imageUrl,
                             'is_main_image'=> (! $hasMain && $idx === 0),
                             'photo_order'  => $hasMain ? $idx + 1 : $idx,
                             'photo_source' => 'google',

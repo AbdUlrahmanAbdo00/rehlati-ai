@@ -9,9 +9,14 @@ use Illuminate\Validation\ValidationException;
 
 class ImageUploadService
 {
-    public function upload(UploadedFile $file, string $directory = 'places', ?string $disk = null): string
+    public function upload(
+        UploadedFile $file,
+        string $directory = 'places',
+        ?string $disk = null,
+        string $errorKey = 'images'
+    ): string
     {
-        $this->validate($file);
+        $this->validate($file, $errorKey);
 
         $diskName = $disk ?: config('filesystems.default');
         $path = $file->store($directory, $diskName);
@@ -19,18 +24,23 @@ class ImageUploadService
         return Storage::disk($diskName)->url($path);
     }
 
-    public function uploadMany(array $files, string $directory = 'places', ?string $disk = null): array
+    public function uploadMany(
+        array $files,
+        string $directory = 'places',
+        ?string $disk = null,
+        string $errorKey = 'images'
+    ): array
     {
         $urls = [];
 
         foreach ($files as $file) {
-            $urls[] = $this->upload($file, $directory, $disk);
+            $urls[] = $this->upload($file, $directory, $disk, $errorKey);
         }
 
         return $urls;
     }
 
-    private function validate(UploadedFile $file): void
+    private function validate(UploadedFile $file, string $errorKey): void
     {
         $validator = Validator::make([
             'image' => $file,
@@ -40,7 +50,7 @@ class ImageUploadService
 
         if ($validator->fails()) {
             throw ValidationException::withMessages([
-                'images' => $validator->errors()->all(),
+                $errorKey => $validator->errors()->all(),
             ]);
         }
     }

@@ -2,6 +2,7 @@
 
 namespace Database\Factories;
 
+use App\Models\Place;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
@@ -40,18 +41,7 @@ class PlaceFactory extends Factory
             'popularity_score'     => fake()->numberBetween(10, 90),
             'safety_status'        => 'open',
             'status'               => 'Approved',
-            'scores'               => [
-                'history_score'       => fake()->randomFloat(2, 0.1, 1.0),
-                'culture_score'       => fake()->randomFloat(2, 0.1, 1.0),
-                'nature_score'        => fake()->randomFloat(2, 0.1, 1.0),
-                'family_score'        => fake()->randomFloat(2, 0.1, 1.0),
-                'romantic_score'      => fake()->randomFloat(2, 0.1, 1.0),
-                'adventure_score'     => fake()->randomFloat(2, 0.1, 1.0),
-                'food_score'          => fake()->randomFloat(2, 0.1, 1.0),
-                'religious_score'     => fake()->randomFloat(2, 0.1, 1.0),
-                'entertainment_score' => fake()->randomFloat(2, 0.1, 1.0),
-                'lifestyle_score'     => fake()->randomFloat(2, 0.1, 1.0),
-            ],
+            'scores'               => self::randomScores(),
             'group_suitability'    => [
                 'solo'        => fake()->randomFloat(2, 0.1, 1.0),
                 'couple'      => fake()->randomFloat(2, 0.1, 1.0),
@@ -70,6 +60,29 @@ class PlaceFactory extends Factory
     public function closed(): static
     {
         return $this->state(['safety_status' => 'temporarily_closed']);
+    }
+
+    /** @return array<string, int> */
+    public static function randomScores(): array
+    {
+        $scores = [];
+
+        foreach (Place::SCORE_KEYS as $rawKey) {
+            $scores[$rawKey] = fake()->numberBetween(10, 100);
+        }
+
+        return $scores;
+    }
+
+    /** @param array<string, int|float|null> $overrides */
+    public function withScores(array $overrides): static
+    {
+        return $this->state([
+            'scores' => array_merge(
+                array_fill_keys(array_values(Place::SCORE_KEYS), 50),
+                $overrides
+            ),
+        ]);
     }
 
     public function inGovernorate(string $governorate): static

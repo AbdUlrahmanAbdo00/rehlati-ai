@@ -9,6 +9,19 @@ class Place extends Model
 {
     use HasFactory;
 
+    public const SCORE_KEYS = [
+        'history' => 'history_score',
+        'nature' => 'nature_score',
+        'family' => 'family_score',
+        'romantic' => 'romantic_score',
+        'culture' => 'culture_score',
+        'food' => 'food_score',
+        'shopping' => 'shopping_score',
+        'photography' => 'photography_score',
+        'adventure' => 'adventure_score',
+        'crowdedness' => 'crowdedness_score',
+    ];
+
     protected $fillable = [
         'name_ar', 'name_en', 'short_description_ar',
         'description_ar', 'description_en',

@@ -4,16 +4,17 @@ namespace App\Http\Controllers\API;
 
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use App\Services\ImageUploadService;
 use App\Services\OTPService;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
-use Tymon\JWTAuth\Facades\JWTAuth;
-
-
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use OpenApi\Annotations as OA;
+use Tymon\JWTAuth\Facades\JWTAuth;
 
 /**
  * @OA\Tag(
@@ -30,72 +31,111 @@ use OpenApi\Annotations as OA;
  */
 class AuthController extends Controller
 {
-    public function __construct(private readonly OTPService $otpService)
-    {
+    private const OTP_CHANNELS = ['Email', 'WhatsApp'];
+
+    public function __construct(
+        private readonly OTPService $otpService,
+        private readonly ImageUploadService $imageUploadService
+    ) {
     }
 
     /**
      * @OA\Post(
-     *     path="/auth/register-or-signin",
+     *     path="/auth/login",
      *     tags={"Auth"},
-     *     summary="Register or sign in",
-     *     description="Creates a new account if the user doesn't exist, then sends a one-time OTP via Email or WhatsApp.",
+     *     summary="Request OTP for login",
+     *     description="Sends an OTP to an existing user by email or phone number.",
      *     @OA\RequestBody(
      *         required=true,
      *         @OA\JsonContent(
-     *             @OA\Property(property="email", type="string", format="email", example="user@example.com", nullable=true,
-     *                 description="Required if phone_number is omitted"),
-     *             @OA\Property(property="phone_number", type="string", example="+963911000000", nullable=true,
-     *                 description="Required if email is omitted"),
-     *             @OA\Property(property="name", type="string", example="Ahmed", nullable=true,
-     *                 description="Optional display name for new accounts")
+     *             @OA\Property(property="email", type="string", format="email", example="user@example.com", nullable=true),
+     *             @OA\Property(property="phone_number", type="string", example="+963911000000", nullable=true),
+     *             @OA\Property(property="otp_channel", type="string", enum={"Email","WhatsApp"}, nullable=true, description="Required when both email and phone_number are provided")
      *         )
      *     ),
-     *     @OA\Response(
-     *         response=200,
-     *         description="OTP sent successfully",
-     *         @OA\JsonContent(
-     *             @OA\Property(property="message", type="string", example="OTP sent successfully."),
-     *             @OA\Property(property="user_id", type="integer", example=1),
-     *             @OA\Property(property="channel", type="string", enum={"Email","WhatsApp"}, example="Email"),
-     *             @OA\Property(property="expires_at", type="string", format="date-time", example="2026-06-30T12:05:00Z")
-     *         )
-     *     ),
-     *     @OA\Response(response=422, description="Validation error — email or phone_number required")
+     *     @OA\Response(response=200, description="OTP sent successfully"),
+     *     @OA\Response(response=404, description="User not found"),
+     *     @OA\Response(response=422, description="Validation error")
      * )
      */
-    public function registerOrSignIn(Request $request): JsonResponse
+    public function login(Request $request): JsonResponse
     {
-        $data = $request->validate([
-            'email' => ['nullable', 'email', 'required_without_all:phone_number,phone'],
-            'phone_number' => ['nullable', 'string', 'required_without_all:email,phone'],
-            'phone' => ['nullable', 'string', 'required_without_all:email,phone_number'],
-            'name' => ['nullable', 'string', 'max:255'],
-        ]);
-
+        $data = $this->validateContactRequest($request);
         $email = $data['email'] ?? null;
-        $phoneNumber = $data['phone_number'] ?? $data['phone'] ?? null;
+        $phoneNumber = $data['phone_number'] ?? null;
+        $requestedChannel = $data['otp_channel'] ?? $data['channel'] ?? null;
 
-        $user = $this->findUser($email, $phoneNumber);
+        $this->validateChannelChoice($email, $phoneNumber, $requestedChannel);
+
+        $user = $this->findUser($email, $phoneNumber, true);
 
         if (! $user) {
-            $user = User::create([
-                'name' => $data['name'] ?? $this->buildDefaultName($email, $phoneNumber),
-                'email' => $email,
-                'phone_number' => $phoneNumber,
-                'role' => 'User',
-                'is_verified' => false,
-            ]);
+            return response()->json(['message' => 'User not found. Please register first.'], 404);
         }
 
-        $tokenMeta = $this->otpService->createAndSend($user);
+        return $this->sendOtpResponse($user, $requestedChannel);
+    }
 
-        return response()->json([
-            'message' => 'OTP sent successfully.',
-            'user_id' => $user->id,
-            'channel' => $tokenMeta['channel'],
-            'expires_at' => $tokenMeta['expires_at'],
+    /**
+     * @OA\Post(
+     *     path="/auth/register",
+     *     tags={"Auth"},
+     *     summary="Register a new account",
+     *     description="Creates a new user account with the required profile fields, then sends an OTP for verification.",
+     *     @OA\RequestBody(
+     *         required=true,
+     *         @OA\MediaType(
+     *             mediaType="multipart/form-data",
+     *             @OA\Schema(
+     *                 @OA\Property(property="email", type="string", format="email", example="user@example.com", nullable=true),
+     *                 @OA\Property(property="phone_number", type="string", example="+963911000000", nullable=true),
+     *                 @OA\Property(property="otp_channel", type="string", enum={"Email","WhatsApp"}, nullable=true, description="Required when both email and phone_number are provided"),
+     *                 @OA\Property(property="name", type="string", example="Ahmed", description="Display name"),
+     *                 @OA\Property(property="age", type="integer", example=28),
+     *                 @OA\Property(property="gender", type="string", enum={"male","female","other","prefer_not_to_say"}, example="male"),
+     *                 @OA\Property(property="avatar", type="string", format="binary", nullable=true, description="Optional profile picture")
+     *             )
+     *         )
+     *     ),
+     *     @OA\Response(response=200, description="OTP sent successfully"),
+     *     @OA\Response(response=409, description="Account already exists"),
+     *     @OA\Response(response=422, description="Validation error")
+     * )
+     */
+    public function register(Request $request): JsonResponse
+    {
+        $data = Validator::make($request->all(), [
+            'email' => ['nullable', 'email', 'required_without_all:phone_number'],
+            'phone_number' => ['nullable', 'string', 'required_without_all:email'],
+            'otp_channel' => ['nullable', Rule::in(self::OTP_CHANNELS)],
+            'name' => ['required', 'string', 'max:255'],
+            'age' => ['required', 'integer', 'min:1', 'max:120'],
+            'gender' => ['required', Rule::in(['male', 'female', 'other', 'prefer_not_to_say'])],
+            'avatar' => ['nullable', 'file', 'image', 'mimes:jpg,jpeg,png,webp,avif', 'max:5120'],
+        ])->validate();
+
+        $email = $data['email'] ?? null;
+        $phoneNumber = $data['phone_number'] ?? null;
+        $requestedChannel = $data['otp_channel'] ?? null;
+
+        $this->validateChannelChoice($email, $phoneNumber, $requestedChannel);
+
+        if ($this->findUser($email, $phoneNumber)) {
+            return response()->json(['message' => 'Account already exists. Please login.'], 409);
+        }
+
+        $user = User::create([
+            'name' => $data['name'],
+            'email' => $email,
+            'phone_number' => $phoneNumber,
+            'age' => $data['age'],
+            'gender' => $data['gender'],
+            'avatar_url' => $this->uploadAvatar($request),
+            'role' => 'User',
+            'is_verified' => false,
         ]);
+
+        return $this->sendOtpResponse($user, $requestedChannel);
     }
 
     /**
@@ -103,34 +143,18 @@ class AuthController extends Controller
      *     path="/auth/verify-otp",
      *     tags={"Auth"},
      *     summary="Verify OTP and receive JWT token",
-     *     description="Validates the OTP sent via registerOrSignIn. Returns a JWT bearer token on success.",
+     *     description="Validates the OTP sent via login or register. Returns a JWT bearer token on success.",
      *     @OA\RequestBody(
      *         required=true,
      *         @OA\JsonContent(
      *             required={"otp_code"},
      *             @OA\Property(property="email", type="string", format="email", example="user@example.com", nullable=true),
      *             @OA\Property(property="phone_number", type="string", example="+963911000000", nullable=true),
-     *             @OA\Property(property="otp_code", type="string", example="123456",
-     *                 description="4–6 digit code received via Email or WhatsApp")
+     *             @OA\Property(property="otp_code", type="string", example="123456"),
+     *             @OA\Property(property="otp_channel", type="string", enum={"Email","WhatsApp"}, nullable=true)
      *         )
      *     ),
-     *     @OA\Response(
-     *         response=200,
-     *         description="JWT token issued",
-     *         @OA\JsonContent(
-     *             @OA\Property(property="message", type="string", example="OTP verified successfully."),
-     *             @OA\Property(property="token", type="string", example="eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9..."),
-     *             @OA\Property(property="token_type", type="string", example="bearer"),
-     *             @OA\Property(property="user", type="object",
-     *                 @OA\Property(property="id", type="integer", example=1),
-     *                 @OA\Property(property="name", type="string", example="Ahmed"),
-     *                 @OA\Property(property="email", type="string", example="user@example.com"),
-     *                 @OA\Property(property="phone_number", type="string", nullable=true),
-     *                 @OA\Property(property="role", type="string", enum={"Admin","User"}, example="User"),
-     *                 @OA\Property(property="is_verified", type="boolean", example=true)
-     *             )
-     *         )
-     *     ),
+     *     @OA\Response(response=200, description="JWT token issued"),
      *     @OA\Response(response=404, description="User not found"),
      *     @OA\Response(response=422, description="Invalid or expired OTP")
      * )
@@ -138,16 +162,15 @@ class AuthController extends Controller
     public function verifyOTP(Request $request): JsonResponse
     {
         $data = $request->validate([
-            'email' => ['nullable', 'email', 'required_without_all:phone_number,phone'],
-            'phone_number' => ['nullable', 'string', 'required_without_all:email,phone'],
-            'phone' => ['nullable', 'string', 'required_without_all:email,phone_number'],
+            'email' => ['nullable', 'email', 'required_without_all:phone_number'],
+            'phone_number' => ['nullable', 'string', 'required_without_all:email'],
             'otp_code' => ['required', 'string', 'digits_between:4,6'],
         ]);
 
         $email = $data['email'] ?? null;
-        $phoneNumber = $data['phone_number'] ?? $data['phone'] ?? null;
+        $phoneNumber = $data['phone_number'] ?? null;
 
-        $user = $this->findUser($email, $phoneNumber);
+        $user = $this->findUser($email, $phoneNumber, true);
 
         if (! $user) {
             return response()->json(['message' => 'User not found.'], 404);
@@ -179,26 +202,8 @@ class AuthController extends Controller
             'message' => 'OTP verified successfully.',
             'token' => $jwtToken,
             'token_type' => 'bearer',
-            'user' => [
-                'id' => $user->id,
-                'name' => $user->name,
-                'email' => $user->email,
-                'phone_number' => $user->phone_number,
-                'role' => $user->role,
-                'is_verified' => true,
-            ],
+            'user' => $this->userPayload($user->fresh()),
         ]);
-    }
-
-    private function buildDefaultName(?string $email, ?string $phoneNumber): string
-    {
-        if ($email) {
-            $name = Str::before($email, '@');
-
-            return Str::title(Str::of($name)->replace(['.', '_', '-'], ' ')->toString());
-        }
-
-        return 'User ' . substr((string) $phoneNumber, -4);
     }
 
     /**
@@ -208,21 +213,7 @@ class AuthController extends Controller
      *     summary="Get authenticated user",
      *     description="Returns the current user's profile along with their travel preferences.",
      *     security={{"bearerAuth":{}}},
-     *     @OA\Response(
-     *         response=200,
-     *         description="User profile and preferences",
-     *         @OA\JsonContent(
-     *             @OA\Property(property="data", type="object",
-     *                 @OA\Property(property="id", type="integer", example=1),
-     *                 @OA\Property(property="name", type="string", example="Ahmed"),
-     *                 @OA\Property(property="email", type="string", nullable=true),
-     *                 @OA\Property(property="phone_number", type="string", nullable=true),
-     *                 @OA\Property(property="role", type="string", enum={"Admin","User"}),
-     *                 @OA\Property(property="is_verified", type="boolean"),
-     *                 @OA\Property(property="preferences", type="object", nullable=true)
-     *             )
-     *         )
-     *     ),
+     *     @OA\Response(response=200, description="User profile and preferences"),
      *     @OA\Response(response=401, description="Unauthenticated")
      * )
      */
@@ -236,19 +227,63 @@ class AuthController extends Controller
 
         return response()->json([
             'data' => [
-                'id'           => $user->id,
-                'name'         => $user->name,
-                'email'        => $user->email,
-                'phone_number' => $user->phone_number,
-                'role'         => $user->role,
-                'is_verified'  => (bool) $user->is_verified,
-                'preferences'  => $user->preferences,
+                ...$this->userPayload($user),
+                'preferences' => $user->preferences,
             ],
         ]);
     }
 
-    private function findUser(?string $email, ?string $phoneNumber): ?User
+    private function validateContactRequest(Request $request): array
     {
+        return Validator::make($request->all(), [
+            'email' => ['nullable', 'email', 'required_without_all:phone_number'],
+            'phone_number' => ['nullable', 'string', 'required_without_all:email'],
+            'otp_channel' => ['nullable', Rule::in(self::OTP_CHANNELS)],
+        ])->validate();
+    }
+
+    private function validateChannelChoice(?string $email, ?string $phoneNumber, ?string $requestedChannel): void
+    {
+        if ($email && $phoneNumber && ! $requestedChannel) {
+            throw ValidationException::withMessages([
+                'otp_channel' => 'The otp_channel field is required when both email and phone_number are provided.',
+            ]);
+        }
+
+        if ($requestedChannel === 'Email' && empty($email)) {
+            throw ValidationException::withMessages([
+                'otp_channel' => 'Email OTP requires an email address.',
+            ]);
+        }
+
+        if ($requestedChannel === 'WhatsApp' && empty($phoneNumber)) {
+            throw ValidationException::withMessages([
+                'otp_channel' => 'WhatsApp OTP requires a phone number.',
+            ]);
+        }
+    }
+
+    private function sendOtpResponse(User $user, ?string $requestedChannel): JsonResponse
+    {
+        $tokenMeta = $this->otpService->createAndSend($user, $requestedChannel);
+
+        return response()->json([
+            'message' => 'OTP sent successfully.',
+            'user_id' => $user->id,
+            'channel' => $tokenMeta['channel'],
+            'expires_at' => $tokenMeta['expires_at'],
+        ]);
+    }
+
+    private function findUser(?string $email, ?string $phoneNumber, bool $strictWhenBothProvided = false): ?User
+    {
+        if ($email && $phoneNumber && $strictWhenBothProvided) {
+            return User::query()
+                ->where('email', $email)
+                ->where('phone_number', $phoneNumber)
+                ->first();
+        }
+
         return User::query()
             ->where(function ($query) use ($email, $phoneNumber): void {
                 if ($email) {
@@ -268,7 +303,7 @@ class AuthController extends Controller
             ->first();
     }
 
-    public function refresh()
+    public function refresh(): JsonResponse
     {
         return response()->json([
             'success' => true,
@@ -278,13 +313,42 @@ class AuthController extends Controller
         ]);
     }
 
-    public function logout()
+    public function logout(): JsonResponse
     {
         auth()->logout();
 
         return response()->json([
             'success' => true,
-            'message' => 'Logged out successfully.'
+            'message' => 'Logged out successfully.',
         ]);
+    }
+
+    private function userPayload(User $user): array
+    {
+        return [
+            'id' => $user->id,
+            'name' => $user->name,
+            'email' => $user->email,
+            'phone_number' => $user->phone_number,
+            'age' => $user->age,
+            'gender' => $user->gender,
+            'avatar_url' => $user->avatar_url,
+            'role' => $user->role,
+            'is_verified' => (bool) $user->is_verified,
+        ];
+    }
+
+    private function uploadAvatar(Request $request): ?string
+    {
+        if (! $request->hasFile('avatar')) {
+            return null;
+        }
+
+        return $this->imageUploadService->upload(
+            $request->file('avatar'),
+            'users/avatars',
+            null,
+            'avatar'
+        );
     }
 }

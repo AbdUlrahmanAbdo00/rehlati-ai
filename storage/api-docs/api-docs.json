@@ -282,14 +282,14 @@
                 ]
             }
         },
-        "/auth/register-or-signin": {
+        "/auth/login": {
             "post": {
                 "tags": [
                     "Auth"
                 ],
-                "summary": "Register or sign in",
-                "description": "Creates a new account if the user doesn't exist, then sends a one-time OTP via Email or WhatsApp.",
-                "operationId": "815cd18e8e2df6bce7170a25fdbb3231",
+                "summary": "Request OTP for login",
+                "description": "Sends an OTP to an existing user by email or phone number.",
+                "operationId": "1ff9c65c5cd1a8e0786e318eed856972",
                 "requestBody": {
                     "required": true,
                     "content": {
@@ -297,22 +297,23 @@
                             "schema": {
                                 "properties": {
                                     "email": {
-                                        "description": "Required if phone_number is omitted",
                                         "type": "string",
                                         "format": "email",
                                         "example": "user@example.com",
                                         "nullable": true
                                     },
                                     "phone_number": {
-                                        "description": "Required if email is omitted",
                                         "type": "string",
                                         "example": "+963911000000",
                                         "nullable": true
                                     },
-                                    "name": {
-                                        "description": "Optional display name for new accounts",
+                                    "otp_channel": {
+                                        "description": "Required when both email and phone_number are provided",
                                         "type": "string",
-                                        "example": "Ahmed",
+                                        "enum": [
+                                            "Email",
+                                            "WhatsApp"
+                                        ],
                                         "nullable": true
                                     }
                                 },
@@ -323,40 +324,91 @@
                 },
                 "responses": {
                     "200": {
-                        "description": "OTP sent successfully",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "properties": {
-                                        "message": {
-                                            "type": "string",
-                                            "example": "OTP sent successfully."
-                                        },
-                                        "user_id": {
-                                            "type": "integer",
-                                            "example": 1
-                                        },
-                                        "channel": {
-                                            "type": "string",
-                                            "enum": [
-                                                "Email",
-                                                "WhatsApp"
-                                            ],
-                                            "example": "Email"
-                                        },
-                                        "expires_at": {
-                                            "type": "string",
-                                            "format": "date-time",
-                                            "example": "2026-06-30T12:05:00Z"
-                                        }
-                                    },
-                                    "type": "object"
-                                }
-                            }
-                        }
+                        "description": "OTP sent successfully"
+                    },
+                    "404": {
+                        "description": "User not found"
                     },
                     "422": {
-                        "description": "Validation error — email or phone_number required"
+                        "description": "Validation error"
+                    }
+                }
+            }
+        },
+        "/auth/register": {
+            "post": {
+                "tags": [
+                    "Auth"
+                ],
+                "summary": "Register a new account",
+                "description": "Creates a new user account with the required profile fields, then sends an OTP for verification.",
+                "operationId": "c47a1b563e5e8bc3c7b962f893981e84",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "multipart/form-data": {
+                            "schema": {
+                                "properties": {
+                                    "email": {
+                                        "type": "string",
+                                        "format": "email",
+                                        "example": "user@example.com",
+                                        "nullable": true
+                                    },
+                                    "phone_number": {
+                                        "type": "string",
+                                        "example": "+963911000000",
+                                        "nullable": true
+                                    },
+                                    "otp_channel": {
+                                        "description": "Required when both email and phone_number are provided",
+                                        "type": "string",
+                                        "enum": [
+                                            "Email",
+                                            "WhatsApp"
+                                        ],
+                                        "nullable": true
+                                    },
+                                    "name": {
+                                        "description": "Display name",
+                                        "type": "string",
+                                        "example": "Ahmed"
+                                    },
+                                    "age": {
+                                        "type": "integer",
+                                        "example": 28
+                                    },
+                                    "gender": {
+                                        "type": "string",
+                                        "enum": [
+                                            "male",
+                                            "female",
+                                            "other",
+                                            "prefer_not_to_say"
+                                        ],
+                                        "example": "male"
+                                    },
+                                    "avatar": {
+                                        "description": "Optional profile picture",
+                                        "type": "string",
+                                        "format": "binary",
+                                        "nullable": true
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "OTP sent successfully"
+                    },
+                    "409": {
+                        "description": "Account already exists"
+                    },
+                    "422": {
+                        "description": "Validation error"
                     }
                 }
             }
@@ -367,7 +419,7 @@
                     "Auth"
                 ],
                 "summary": "Verify OTP and receive JWT token",
-                "description": "Validates the OTP sent via registerOrSignIn. Returns a JWT bearer token on success.",
+                "description": "Validates the OTP sent via login or register. Returns a JWT bearer token on success.",
                 "operationId": "c2bc78aea48f4c9017b1fc1e44771fb2",
                 "requestBody": {
                     "required": true,
@@ -390,9 +442,16 @@
                                         "nullable": true
                                     },
                                     "otp_code": {
-                                        "description": "4–6 digit code received via Email or WhatsApp",
                                         "type": "string",
                                         "example": "123456"
+                                    },
+                                    "otp_channel": {
+                                        "type": "string",
+                                        "enum": [
+                                            "Email",
+                                            "WhatsApp"
+                                        ],
+                                        "nullable": true
                                     }
                                 },
                                 "type": "object"
@@ -402,61 +461,7 @@
                 },
                 "responses": {
                     "200": {
-                        "description": "JWT token issued",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "properties": {
-                                        "message": {
-                                            "type": "string",
-                                            "example": "OTP verified successfully."
-                                        },
-                                        "token": {
-                                            "type": "string",
-                                            "example": "eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9..."
-                                        },
-                                        "token_type": {
-                                            "type": "string",
-                                            "example": "bearer"
-                                        },
-                                        "user": {
-                                            "properties": {
-                                                "id": {
-                                                    "type": "integer",
-                                                    "example": 1
-                                                },
-                                                "name": {
-                                                    "type": "string",
-                                                    "example": "Ahmed"
-                                                },
-                                                "email": {
-                                                    "type": "string",
-                                                    "example": "user@example.com"
-                                                },
-                                                "phone_number": {
-                                                    "type": "string",
-                                                    "nullable": true
-                                                },
-                                                "role": {
-                                                    "type": "string",
-                                                    "enum": [
-                                                        "Admin",
-                                                        "User"
-                                                    ],
-                                                    "example": "User"
-                                                },
-                                                "is_verified": {
-                                                    "type": "boolean",
-                                                    "example": true
-                                                }
-                                            },
-                                            "type": "object"
-                                        }
-                                    },
-                                    "type": "object"
-                                }
-                            }
-                        }
+                        "description": "JWT token issued"
                     },
                     "404": {
                         "description": "User not found"
@@ -477,51 +482,7 @@
                 "operationId": "257a57ee6760f86fb4b11ff94dba1f38",
                 "responses": {
                     "200": {
-                        "description": "User profile and preferences",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "properties": {
-                                        "data": {
-                                            "properties": {
-                                                "id": {
-                                                    "type": "integer",
-                                                    "example": 1
-                                                },
-                                                "name": {
-                                                    "type": "string",
-                                                    "example": "Ahmed"
-                                                },
-                                                "email": {
-                                                    "type": "string",
-                                                    "nullable": true
-                                                },
-                                                "phone_number": {
-                                                    "type": "string",
-                                                    "nullable": true
-                                                },
-                                                "role": {
-                                                    "type": "string",
-                                                    "enum": [
-                                                        "Admin",
-                                                        "User"
-                                                    ]
-                                                },
-                                                "is_verified": {
-                                                    "type": "boolean"
-                                                },
-                                                "preferences": {
-                                                    "type": "object",
-                                                    "nullable": true
-                                                }
-                                            },
-                                            "type": "object"
-                                        }
-                                    },
-                                    "type": "object"
-                                }
-                            }
-                        }
+                        "description": "User profile and preferences"
                     },
                     "401": {
                         "description": "Unauthenticated"
@@ -996,6 +957,100 @@
                         }
                     }
                 }
+            }
+        },
+        "/interactions": {
+            "post": {
+                "tags": [
+                    "Interactions"
+                ],
+                "summary": "Record a user interaction with a place",
+                "description": "Logs a behavioral signal. The recommender blends these into the user's taste vector: view=1 (×2 if >30s), save=3, share=4, select=5, skip=−1, remove=−3, with a 30-day half-life decay over a 90-day window.",
+                "operationId": "375d3a35061425fcc233fdc52db2d822",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "required": [
+                                    "place_id",
+                                    "action"
+                                ],
+                                "properties": {
+                                    "place_id": {
+                                        "type": "integer",
+                                        "example": 42
+                                    },
+                                    "action": {
+                                        "type": "string",
+                                        "enum": [
+                                            "view",
+                                            "save",
+                                            "skip",
+                                            "select",
+                                            "remove",
+                                            "share"
+                                        ],
+                                        "example": "save"
+                                    },
+                                    "duration_seconds": {
+                                        "description": "For view actions — seconds spent on the place page",
+                                        "type": "integer",
+                                        "example": 75,
+                                        "nullable": true
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "Interaction recorded",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "message": {
+                                            "type": "string",
+                                            "example": "Interaction recorded."
+                                        },
+                                        "data": {
+                                            "properties": {
+                                                "id": {
+                                                    "type": "integer",
+                                                    "example": 1
+                                                },
+                                                "place_id": {
+                                                    "type": "integer",
+                                                    "example": 42
+                                                },
+                                                "action": {
+                                                    "type": "string",
+                                                    "example": "save"
+                                                }
+                                            },
+                                            "type": "object"
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthenticated"
+                    },
+                    "422": {
+                        "description": "Validation error"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
             }
         },
         "/places": {
@@ -1709,29 +1764,49 @@
                 "tags": [
                     "Recommendations"
                 ],
-                "summary": "Get personalized place recommendations",
-                "description": "Returns places ranked by a composite score: category preference dot-product (50%) + group suitability (30%) + Haversine proximity (20%). Authenticated users get their saved preferences; guests use the query-param overrides or neutral defaults. Hard filters: budget tier, safety_status=open, mobility and children constraints.",
+                "summary": "Get ranked place recommendations",
+                "description": "Ranks approved and open places using the selected recommendation algorithm.",
                 "operationId": "7bf75efaba1af9641a47eed647cc2af1",
                 "parameters": [
                     {
-                        "name": "group_type",
+                        "name": "algorithm",
                         "in": "query",
                         "required": false,
                         "schema": {
                             "type": "string",
-                            "enum": [
-                                "solo",
-                                "couple",
-                                "friends",
-                                "family"
-                            ],
-                            "example": "family"
+                            "example": "rule_v1"
+                        }
+                    },
+                    {
+                        "name": "city",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "example": "Damascus"
+                        }
+                    },
+                    {
+                        "name": "governorate",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "example": "Damascus"
+                        }
+                    },
+                    {
+                        "name": "category",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "example": "Historical"
                         }
                     },
                     {
                         "name": "budget_tier",
                         "in": "query",
-                        "description": "Only places at or below this budget level are returned",
                         "required": false,
                         "schema": {
                             "type": "string",
@@ -1742,49 +1817,6 @@
                                 "high"
                             ],
                             "example": "medium"
-                        }
-                    },
-                    {
-                        "name": "governorate",
-                        "in": "query",
-                        "required": false,
-                        "schema": {
-                            "type": "string",
-                            "example": "Idlib"
-                        }
-                    },
-                    {
-                        "name": "lat",
-                        "in": "query",
-                        "description": "User latitude — used for proximity scoring",
-                        "required": false,
-                        "schema": {
-                            "type": "number",
-                            "format": "float",
-                            "example": 35.93
-                        }
-                    },
-                    {
-                        "name": "lng",
-                        "in": "query",
-                        "required": false,
-                        "schema": {
-                            "type": "number",
-                            "format": "float",
-                            "example": 36.63
-                        }
-                    },
-                    {
-                        "name": "radius_km",
-                        "in": "query",
-                        "description": "Hard radius filter around lat/lng. Requires both lat and lng.",
-                        "required": false,
-                        "schema": {
-                            "type": "number",
-                            "format": "float",
-                            "maximum": 500,
-                            "minimum": 1,
-                            "example": 50
                         }
                     },
                     {
@@ -1807,14 +1839,59 @@
                             "application/json": {
                                 "schema": {
                                     "properties": {
+                                        "algorithm_version": {
+                                            "type": "string",
+                                            "example": "rule_v1"
+                                        },
+                                        "algorithm_name": {
+                                            "type": "string",
+                                            "example": "Balanced Rule-Based Ranking",
+                                            "nullable": true
+                                        },
                                         "data": {
                                             "type": "array",
                                             "items": {
                                                 "properties": {
-                                                    "score": {
+                                                    "final_score": {
                                                         "type": "number",
                                                         "format": "float",
                                                         "example": 0.7812
+                                                    },
+                                                    "score": {
+                                                        "description": "Backward-compatible alias for final_score",
+                                                        "type": "number",
+                                                        "format": "float",
+                                                        "example": 0.7812
+                                                    },
+                                                    "score_breakdown": {
+                                                        "properties": {
+                                                            "behavior_match": {
+                                                                "type": "number",
+                                                                "format": "float",
+                                                                "example": 0.82
+                                                            },
+                                                            "place_quality": {
+                                                                "type": "number",
+                                                                "format": "float",
+                                                                "example": 0.74
+                                                            },
+                                                            "popularity": {
+                                                                "type": "number",
+                                                                "format": "float",
+                                                                "example": 0.66
+                                                            },
+                                                            "google_rating": {
+                                                                "type": "number",
+                                                                "format": "float",
+                                                                "example": 0.86
+                                                            },
+                                                            "diversity_bonus": {
+                                                                "type": "number",
+                                                                "format": "float",
+                                                                "example": 0.4
+                                                            }
+                                                        },
+                                                        "type": "object"
                                                     },
                                                     "place": {
                                                         "description": "PlaceResource object",
@@ -1830,17 +1907,28 @@
                                                     "type": "integer",
                                                     "example": 10
                                                 },
-                                                "group_type": {
-                                                    "type": "string",
-                                                    "example": "family"
+                                                "limit": {
+                                                    "type": "integer",
+                                                    "example": 10
                                                 },
-                                                "budget_tier": {
+                                                "city": {
                                                     "type": "string",
-                                                    "example": "medium"
+                                                    "example": "Damascus",
+                                                    "nullable": true
                                                 },
                                                 "governorate": {
                                                     "type": "string",
-                                                    "example": "Idlib",
+                                                    "example": "Damascus",
+                                                    "nullable": true
+                                                },
+                                                "category": {
+                                                    "type": "string",
+                                                    "example": "Historical",
+                                                    "nullable": true
+                                                },
+                                                "budget_tier": {
+                                                    "type": "string",
+                                                    "example": "medium",
                                                     "nullable": true
                                                 }
                                             },
@@ -1852,10 +1940,196 @@
                             }
                         }
                     },
+                    "401": {
+                        "description": "Unauthenticated"
+                    },
                     "422": {
                         "description": "Validation error"
                     }
-                }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/recommendations/algorithms": {
+            "get": {
+                "tags": [
+                    "Recommendations"
+                ],
+                "summary": "List available recommendation algorithms",
+                "operationId": "442d6d47fdbd52dc2f43bda2c687775b",
+                "responses": {
+                    "200": {
+                        "description": "Available algorithms",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "default_algorithm": {
+                                            "type": "string",
+                                            "example": "rule_v1"
+                                        },
+                                        "algorithms": {
+                                            "type": "array",
+                                            "items": {
+                                                "properties": {
+                                                    "key": {
+                                                        "type": "string",
+                                                        "example": "rule_v1"
+                                                    },
+                                                    "name": {
+                                                        "type": "string",
+                                                        "example": "Balanced Rule-Based Ranking"
+                                                    },
+                                                    "description": {
+                                                        "type": "string",
+                                                        "example": "Balanced ranking using behavior, quality, popularity, rating, and diversity."
+                                                    },
+                                                    "weights": {
+                                                        "type": "object"
+                                                    }
+                                                },
+                                                "type": "object"
+                                            }
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthenticated"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/recommendation/interactions": {
+            "post": {
+                "tags": [
+                    "Recommendation Tracking"
+                ],
+                "summary": "Record a recommendation interaction",
+                "operationId": "8b50e986c42a7d71c7d147a0a604eefe",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "required": [
+                                    "interaction_type"
+                                ],
+                                "properties": {
+                                    "place_id": {
+                                        "type": "integer",
+                                        "example": 42,
+                                        "nullable": true
+                                    },
+                                    "interaction_type": {
+                                        "type": "string",
+                                        "enum": [
+                                            "place_view",
+                                            "place_click",
+                                            "recommendation_view",
+                                            "recommendation_click",
+                                            "recommendation_skip",
+                                            "search",
+                                            "share",
+                                            "itinerary_add",
+                                            "favorite_add",
+                                            "favorite_remove",
+                                            "review_create",
+                                            "rating_create"
+                                        ],
+                                        "example": "place_view"
+                                    },
+                                    "source": {
+                                        "type": "string",
+                                        "example": "places.show",
+                                        "nullable": true
+                                    },
+                                    "metadata": {
+                                        "type": "object",
+                                        "nullable": true
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "Interaction recorded"
+                    },
+                    "401": {
+                        "description": "Unauthenticated"
+                    },
+                    "422": {
+                        "description": "Validation error"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/recommendation/behavior-profile": {
+            "get": {
+                "tags": [
+                    "Recommendation Tracking"
+                ],
+                "summary": "Get the current user's behavior profile",
+                "operationId": "92b1515c6f6bfb3490496f2caf314816",
+                "responses": {
+                    "200": {
+                        "description": "Behavior profile",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "user_id": {
+                                            "type": "integer",
+                                            "example": 7
+                                        },
+                                        "behavior_profile": {
+                                            "type": "object"
+                                        },
+                                        "top_interests": {
+                                            "type": "array",
+                                            "items": {
+                                                "type": "string"
+                                            }
+                                        },
+                                        "interactions_count": {
+                                            "type": "integer",
+                                            "example": 20
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthenticated"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
             }
         },
         "/preferences": {
@@ -2164,6 +2438,10 @@
             "description": "List Syrian governorates with place counts"
         },
         {
+            "name": "Interactions",
+            "description": "Track user behavior — feeds the recommendation engine's implicit learning"
+        },
+        {
             "name": "Places",
             "description": "Browse, search, and submit places"
         },
@@ -2173,7 +2451,11 @@
         },
         {
             "name": "Recommendations",
-            "description": "AI-powered place recommendations based on user preferences"
+            "description": "AI-powered place recommendations based on user behavior and place quality"
+        },
+        {
+            "name": "Recommendation Tracking",
+            "description": "Record user behavior for recommendation analysis"
         },
         {
             "name": "Preferences",

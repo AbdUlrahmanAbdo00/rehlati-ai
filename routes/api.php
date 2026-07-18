@@ -3,8 +3,10 @@
 use App\Http\Controllers\API\Admin\AdminPlaceController;
 use App\Http\Controllers\API\AuthController;
 use App\Http\Controllers\API\GovernorateController;
+use App\Http\Controllers\API\InteractionController;
 use App\Http\Controllers\API\PlaceController;
 use App\Http\Controllers\API\RecommendationController;
+use App\Http\Controllers\API\RecommendationInteractionController;
 use App\Http\Controllers\API\UserPreferenceController;
 use App\Http\Controllers\API\ProfileController;
 use App\Http\Controllers\API\FavoriteController;
@@ -13,29 +15,29 @@ use App\Http\Controllers\API\ChatMessageController;
 use App\Http\Controllers\API\PlanController;
 use Illuminate\Support\Facades\Route;
 
-// ── Authentication ─────────────────────────────────────────────────────────
 Route::prefix('auth')->group(function (): void {
-    Route::post('register-or-signin', [AuthController::class, 'registerOrSignIn']);
-    Route::post('verify-otp',         [AuthController::class, 'verifyOTP']);
-    Route::get('me',                  [AuthController::class, 'me'])->middleware('auth:api');
+    Route::post('login', [AuthController::class, 'login']);
+    Route::post('register', [AuthController::class, 'register']);
+    Route::post('verify-otp', [AuthController::class, 'verifyOTP']);
+    Route::get('me', [AuthController::class, 'me'])->middleware('auth:api');
 });
 
-// ── Public ─────────────────────────────────────────────────────────────────
-Route::get('governorates',   [GovernorateController::class, 'index']);
-Route::get('places/search',  [PlaceController::class, 'search']);
-Route::get('places/{id}',    [PlaceController::class, 'show'])->whereNumber('id');
-Route::get('places',         [PlaceController::class, 'index']);
+Route::get('governorates', [GovernorateController::class, 'index']);
+Route::get('places/search', [PlaceController::class, 'search']);
+Route::get('places/{id}', [PlaceController::class, 'show'])->whereNumber('id');
+Route::get('places', [PlaceController::class, 'index']);
 
-// ── Recommendations (public + enriched when authenticated) ─────────────────
-Route::get('recommendations', [RecommendationController::class, 'index']);
-
-// ── Authenticated user ─────────────────────────────────────────────────────
 Route::middleware('auth:api')->group(function (): void {
 
     Route::post('places', [PlaceController::class, 'store']);
+    Route::post('interactions', [InteractionController::class, 'store']);
+    Route::get('recommendations', [RecommendationController::class, 'index']);
+    Route::get('recommendations/algorithms', [RecommendationController::class, 'algorithms']);
+    Route::post('recommendation/interactions', [RecommendationInteractionController::class, 'store']);
+    Route::get('recommendation/behavior-profile', [RecommendationInteractionController::class, 'behaviorProfile']);
 
     Route::prefix('preferences')->group(function (): void {
-        Route::get('/',  [UserPreferenceController::class, 'show']);
+        Route::get('/', [UserPreferenceController::class, 'show']);
         Route::post('/', [UserPreferenceController::class, 'upsert']);
     });
 
@@ -71,14 +73,13 @@ Route::middleware('auth:api')->group(function (): void {
     Route::get('plans/{plan}/export/pdf', [PlanController::class, 'exportPdf'])->whereNumber('plan');
 });
 
-// ── Admin ──────────────────────────────────────────────────────────────────
 Route::prefix('admin')
     ->middleware(['auth:api', 'isAdmin'])
     ->group(function (): void {
-        Route::post('places',                    [AdminPlaceController::class, 'store']);
-        Route::get('places/pending',             [AdminPlaceController::class, 'pendingPlaces']);
-        Route::patch('places/{id}/approve',      [AdminPlaceController::class, 'approve'])->whereNumber('id');
-        Route::patch('places/{id}',              [AdminPlaceController::class, 'update'])->whereNumber('id');
+        Route::post('places', [AdminPlaceController::class, 'store']);
+        Route::get('places/pending', [AdminPlaceController::class, 'pendingPlaces']);
+        Route::patch('places/{id}/approve', [AdminPlaceController::class, 'approve'])->whereNumber('id');
+        Route::patch('places/{id}', [AdminPlaceController::class, 'update'])->whereNumber('id');
     });
 
 

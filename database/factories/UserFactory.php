@@ -15,6 +15,9 @@ class UserFactory extends Factory
             'name'         => fake()->name(),
             'email'        => fake()->unique()->safeEmail(),
             'phone_number' => null,
+            'age'          => fake()->numberBetween(18, 65),
+            'gender'       => fake()->randomElement(['male', 'female', 'other']),
+            'avatar_url'   => null,
             'role'         => 'User',
             'is_verified'  => true,
         ];

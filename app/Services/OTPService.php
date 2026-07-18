@@ -18,9 +18,9 @@ class OTPService
         return (string) random_int(10 ** ($length - 1), (10 ** $length) - 1);
     }
 
-    public function createAndSend(User $user): array
+    public function createAndSend(User $user, ?string $preferredChannel = null): array
     {
-        $channel   = $this->resolveChannel($user);
+        $channel   = $this->resolveChannel($user, $preferredChannel);
         $otpCode   = $this->generateOtpCode();
         $expiresAt = Carbon::now()->addMinutes(5);
 
@@ -46,6 +46,18 @@ class OTPService
 
     private function sendEmail(User $user, string $otpCode, Carbon $expiresAt): void
     {
+        if (app()->environment('testing')) {
+            return;
+        }
+
+        if (! config('services.resend.key')) {
+            Log::warning('Resend email skipped because services.resend.key is missing.', [
+                'user_id' => $user->id,
+            ]);
+
+            return;
+        }
+
         $resend = Resend::client(config('services.resend.key'));
 
         $resend->emails->send([
@@ -63,8 +75,20 @@ class OTPService
 
     private function sendWhatsApp(string $phone, string $otpCode, Carbon $expiresAt): void
     {
+        if (app()->environment('testing')) {
+            return;
+        }
+
         $instance = config('services.ultramsg.instance');
         $token    = config('services.ultramsg.token');
+
+        if (! $instance || ! $token) {
+            Log::warning('UltraMsg WhatsApp send skipped because configuration is missing.', [
+                'phone' => $phone,
+            ]);
+
+            return;
+        }
 
         $body = "رمز التحقق في تطبيق رحلاتي: *{$otpCode}*\n"
               . "ينتهي الرمز في {$expiresAt->format('H:i')}.\n"
@@ -88,8 +112,16 @@ class OTPService
         }
     }
 
-    private function resolveChannel(User $user): string
+    private function resolveChannel(User $user, ?string $preferredChannel = null): string
     {
+        if ($preferredChannel === 'Email') {
+            return 'Email';
+        }
+
+        if ($preferredChannel === 'WhatsApp') {
+            return 'WhatsApp';
+        }
+
         return ! empty($user->email) ? 'Email' : 'WhatsApp';
     }
 }

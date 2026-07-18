@@ -22,6 +22,9 @@ class User extends Authenticatable implements JWTSubject
         'name',
         'email',
         'phone_number',
+        'age',
+        'gender',
+        'avatar_url',
         'role',
         'is_verified',
     ];
@@ -43,6 +46,7 @@ class User extends Authenticatable implements JWTSubject
      */
     protected $casts = [
         'email_verified_at' => 'datetime',
+        'age' => 'integer',
         'is_verified' => 'boolean',
     ];
 

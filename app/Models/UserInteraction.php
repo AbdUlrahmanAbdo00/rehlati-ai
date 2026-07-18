@@ -9,19 +9,27 @@ class UserInteraction extends Model
 {
     use HasFactory;
 
-    public $timestamps = false;
+    public $timestamps = true;
 
     protected $fillable = [
         'user_id',
         'place_id',
+        'interaction_type',
+        'source',
+        'weight',
+        'metadata',
         'action',
         'duration_seconds',
         'session_id',
         'created_at',
+        'updated_at',
     ];
 
     protected $casts = [
+        'weight' => 'float',
+        'metadata' => 'array',
         'created_at' => 'datetime',
+        'updated_at' => 'datetime',
     ];
 
     public function user()
