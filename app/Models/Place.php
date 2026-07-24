@@ -91,6 +91,16 @@ class Place extends Model
         return $this->hasMany(RecommendationResult::class);
     }
 
+    public function embeddings()
+    {
+        return $this->hasMany(PlaceEmbedding::class);
+    }
+
+    public function activeEmbedding()
+    {
+        return $this->hasOne(PlaceEmbedding::class)->where('status', PlaceEmbedding::STATUS_ACTIVE);
+    }
+
     public function reels()
     {
         return $this->hasMany(PlaceReel::class)->orderByDesc('likes_count');

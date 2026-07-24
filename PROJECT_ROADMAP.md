@@ -274,23 +274,23 @@ php artisan l5-swagger:generate ينجح
 
 معيار الانتهاء: سجل المحادثة دائم وآمن ويعمل حتى بعد إعادة تشغيل Python، لكن تنفيذ إجراءات التوصية والخطة يبقى مؤجلًا حتى استقرار الوحدات المستهدفة.
 
-### المرحلة 5: Embeddings داخل خدمة Python `[EMB]`
+### المرحلة 5: Embeddings داخل خدمة Python `[EMB]` - مكتملة
 
-- [ ] `EMB-01` استخدام `InternalAiClient::generateEmbedding()` من Laravel بدل إنشاء عميل خاص بالـEmbeddings.
-- [ ] `EMB-02` بناء نص ثنائي اللغة موحد لكل مكان وحساب `content_hash` منه.
-- [ ] `EMB-03` تعريف `place_embedding_document_v1`: الاسم، الوصف، الفئة، التصنيفات، المدينة، المحافظة، السمات، نوع المجموعة المناسب، الموسم، الأنشطة، والكلمات المفتاحية المراجعة بشريًا.
-- [ ] `EMB-04` منع إدخال التقييم الرقمي، عدد المراجعات، الشعبية، ساعات العمل، أو السعر المتغير داخل نص الـEmbedding؛ هذه Features للـRanking وليست معنى ثابتًا للمكان.
-- [ ] `EMB-05` تحميل BGE-M3 مرة واحدة عند تشغيل الخدمة.
-- [ ] `EMB-06` إنشاء `place_embeddings` منفصل عن `places` مع `place_id`, `model_name`, `model_version`, `embedding_dimension`, `embedding`, `content_hash`, `source_locale`, `status`, `failure_reason`, `attempt_count`, وTimestamps.
-- [ ] `EMB-07` دعم الحالات `pending`, `active`, `failed`, و`superseded`، وضمان وجود نسخة `active` واحدة فقط لكل `(place_id, model_name, model_version)`.
-- [ ] `EMB-08` الاحتفاظ بتاريخ النسخ عبر `content_hash` وعدم حذف آخر Embedding صالح قبل نجاح النسخة الجديدة.
-- [ ] `EMB-09` عدم إعادة التوليد عندما لم يتغير Content Hash ودعم أكثر من نسخة للنموذج.
-- [ ] `EMB-10` حفظ فشل التوليد مع `failure_reason` و`attempt_count` وعدم تعطيل تعديل المكان إذا فشل التوليد.
-- [ ] `EMB-11` إعادة محاولة Job بعدد محدود ونقل الفشل النهائي إلى failed jobs أو حالة `failed` قابلة للمراجعة.
-- [ ] `EMB-12` اعتماد وصول Python محدودًا: قراءة الجداول اللازمة للاسترجاع فقط، والكتابة فقط في جداول مشتقات الذكاء مثل `place_embeddings` وجداول التقييم Offline عند الحاجة.
-- [ ] `EMB-13` منع Python من الكتابة في الجداول الرسمية مثل `places`, `users`, `user_interactions`, `plans`, و`chat_messages`.
-- [ ] `EMB-14` إبقاء `user_preference_embeddings` خارج Hybrid V1 وتأجيله إلى Hybrid V2 بعد توفر حد أدنى من الإشارات عالية الثقة.
-- [ ] `EMB-15` عدم استبدال Interpretable Behavior Profile في Laravel بأي Embedding.
+- [x] `EMB-01` استخدام `InternalAiClient::generateEmbedding()` من Laravel بدل إنشاء عميل خاص بالـEmbeddings.
+- [x] `EMB-02` بناء نص ثنائي اللغة موحد لكل مكان وحساب `content_hash` منه.
+- [x] `EMB-03` تعريف `place_embedding_document_v1`: الاسم، الوصف، الفئة، التصنيفات، المدينة، المحافظة، السمات، نوع المجموعة المناسب، الموسم، الأنشطة، والكلمات المفتاحية المراجعة بشريًا.
+- [x] `EMB-04` منع إدخال التقييم الرقمي، عدد المراجعات، الشعبية، ساعات العمل، أو السعر المتغير داخل نص الـEmbedding؛ هذه Features للـRanking وليست معنى ثابتًا للمكان.
+- [x] `EMB-05` تحميل BGE-M3 مرة واحدة عند تشغيل الخدمة.
+- [x] `EMB-06` إنشاء `place_embeddings` منفصل عن `places` مع `place_id`, `model_name`, `model_version`, `embedding_dimension`, `embedding`, `content_hash`, `source_locale`, `status`, `failure_reason`, `attempt_count`, وTimestamps.
+- [x] `EMB-07` دعم الحالات `pending`, `active`, `failed`, و`superseded`، وضمان وجود نسخة `active` واحدة فقط لكل `(place_id, model_name, model_version)`.
+- [x] `EMB-08` الاحتفاظ بتاريخ النسخ عبر `content_hash` وعدم حذف آخر Embedding صالح قبل نجاح النسخة الجديدة.
+- [x] `EMB-09` عدم إعادة التوليد عندما لم يتغير Content Hash ودعم أكثر من نسخة للنموذج.
+- [x] `EMB-10` حفظ فشل التوليد مع `failure_reason` و`attempt_count` وعدم تعطيل تعديل المكان إذا فشل التوليد.
+- [x] `EMB-11` إعادة محاولة Job بعدد محدود ونقل الفشل النهائي إلى failed jobs أو حالة `failed` قابلة للمراجعة.
+- [x] `EMB-12` اعتماد وصول Python محدودًا: الخدمة الحالية لا تملك اتصال قاعدة بيانات، وتعيد المتجه إلى Laravel ليكتب في جدول المشتقات فقط.
+- [x] `EMB-13` منع Python من الكتابة في الجداول الرسمية مثل `places`, `users`, `user_interactions`, `plans`, و`chat_messages`.
+- [x] `EMB-14` إبقاء `user_preference_embeddings` خارج Hybrid V1 وتأجيله إلى Hybrid V2 بعد توفر حد أدنى من الإشارات عالية الثقة.
+- [x] `EMB-15` عدم استبدال Interpretable Behavior Profile في Laravel بأي Embedding.
 
 معيار الانتهاء: توليد Embeddings قابل لإعادة الإنتاج والنسخ والـRollback، ولا يلوث جدول `places` بحقول مرتبطة بنموذج واحد.
 

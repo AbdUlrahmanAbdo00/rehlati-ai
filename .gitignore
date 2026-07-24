@@ -5,6 +5,10 @@
 /public/storage
 /storage/*.key
 /vendor
+/ai_service/.venv
+**/__pycache__/
+*.py[cod]
+**/.pytest_cache/
 .env
 .env.backup
 .env.production
