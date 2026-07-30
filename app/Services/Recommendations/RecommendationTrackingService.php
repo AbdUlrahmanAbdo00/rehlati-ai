@@ -315,6 +315,7 @@ class RecommendationTrackingService
             'cold_start_weights' => config('recommendations.cold_start_weights'),
             'time_decay' => config('recommendations.time_decay'),
             'reranking' => config('recommendations.reranking'),
+            'inspiration' => config('recommendations.inspiration'),
         ];
     }
 

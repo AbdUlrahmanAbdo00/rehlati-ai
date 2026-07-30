@@ -13,9 +13,10 @@ class EmbeddingProvider(Protocol):
 class BgeM3EmbeddingProvider:
     """Loads BGE-M3 once and returns normalized dense vectors."""
 
-    def __init__(self, model_name: str, model_version: str) -> None:
+    def __init__(self, model_name: str, model_version: str, model_path: str) -> None:
         self.model_name = model_name
         self.model_version = model_version
+        self.model_path = model_path
         self._model = None
 
     @property
@@ -26,9 +27,15 @@ class BgeM3EmbeddingProvider:
         if self._model is not None:
             return
 
+        from pathlib import Path
+
         from sentence_transformers import SentenceTransformer
 
-        self._model = SentenceTransformer(self.model_name)
+        model_path = Path(self.model_path)
+        if not model_path.exists():
+            raise RuntimeError(f"Embedding model path does not exist: {model_path}")
+
+        self._model = SentenceTransformer(str(model_path))
 
     def embed(self, text: str) -> list[float]:
         if self._model is None:

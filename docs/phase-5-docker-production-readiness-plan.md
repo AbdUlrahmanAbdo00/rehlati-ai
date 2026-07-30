@@ -6,6 +6,37 @@
 > المرحلة الخامسة كمكتملة إلا بعد نجاح جميع معايير القبول والاختبارات المذكورة
 > في هذا الملف.
 
+## Implementation Checkpoint - 2026-07-24
+
+Verified locally:
+
+- PostgreSQL 18 and pgvector 0.8.2 containers are healthy.
+- The embedding column is `vector(1024)` and the active-version partial unique index is enforced.
+- The SQLite suite passes with 141 tests and 526 assertions.
+- The PostgreSQL integration suite passes with 6 tests and 12 assertions.
+- Laravel PHP-FPM, the database queue worker, the scheduler, and Nginx run in Docker.
+- Nginx returns HTTP 200 through `http://localhost:8080`.
+- A failed embedding job was attempted three times and moved to `failed_jobs`.
+- A failed refresh left the previous embedding version active.
+- Development and production Compose configurations are valid.
+- A local backup was restored into a disposable database successfully.
+
+Still required before changing this document to completed:
+
+- Build and start the FastAPI image with the pinned Python dependencies.
+- Download and load the real BGE-M3 model.
+- Pass the real BGE-M3 smoke test.
+- Pass failed-job retry and recovery verification after FastAPI is available.
+- Pass automatic embedding refresh and stale-result E2E verification.
+- Pass exact cosine semantic-search E2E verification.
+- Verify the production Compose build and deployment procedure.
+
+The 2026-07-24 local Python build rejected one corrupted PyTorch download due
+to a SHA-256 mismatch. Hash verification remains enabled, and the Dockerfile
+now uses cached, retryable Pip layers. The retry was stopped because the
+available connection was too slow for PyTorch and the multi-gigabyte BGE-M3
+model, so all real-model gates remain pending.
+
 ## 1. الملخص
 
 تهدف هذه الخطة إلى تشغيل المشروع كاملاً داخل بيئة Docker قابلة للنقل إلى خادم
@@ -107,6 +138,8 @@ Laravel PHP-FPM Container
 
 Laravel Queue Worker Container
    |
+   +---- PostgreSQL + pgvector Container
+   |
    +---- FastAPI Embedding Container
 
 Laravel Scheduler Container
@@ -156,7 +189,7 @@ API responses
 ```text
 تحميل BGE-M3
 تحويل النصوص إلى Embeddings
-إرجاع vector(1024)
+إرجاع مصفوفة Float بطول 1024 يحولها Laravel لاحقاً إلى PostgreSQL vector
 التحقق من صحة الطلب
 Health checks
 Embedding service contract
@@ -206,6 +239,43 @@ Automatic refresh
 5. إبقاء حالة المرحلة الخامسة قيد التحقق التشغيلي حتى تنجح جميع البوابات.
 6. عدم الانتقال إلى المرحلة السادسة.
 7. عدم تنظيف `RecommendationService` وعدم تعديل طبقة المحادثة في هذا الفرع.
+
+### ترتيب التنفيذ المعتمد
+
+تنفذ الخطة على دفعات صغيرة قابلة للاختبار بهذا الترتيب:
+
+1. `Phase 5A - Baseline and Contract Verification`: تثبيت عقد FastAPI الحالي
+   وأسماء متغيرات البيئة، وفحص Git وMigrations والاختبارات وDocker، دون تغيير
+   معماري.
+2. بوابة توقف: توثيق نتيجة 5A وعدم بدء تغيير Schema إذا لم يكن Baseline مستقراً.
+3. `Phase 5B - PostgreSQL/pgvector Foundation`: تشغيل PostgreSQL وpgvector
+   وتحويل التخزين إلى `vector(1024)`.
+4. إضافة `EmbeddingVector` أو `PgVectorCast` واختبارات PostgreSQL الأساسية.
+5. بناء Docker الأساسي لـPostgreSQL وLaravel وFastAPI والتحقق من Health Checks.
+6. تحويل Queue إلى Database وإضافة Worker وRetries وStructured Logs.
+7. إضافة Observers و`afterCommit` ومنع التكرار وحماية `content_hash` وقت التفعيل.
+8. تنفيذ `PlaceSemanticSearchService` وExact Cosine Search.
+9. إضافة Nginx وملفات التطوير والإنتاج وحسم استراتيجية TLS.
+10. تنفيذ اختبارات الفشل وPostgreSQL وFastAPI وDocker E2E.
+11. توثيق النشر والنسخ الاحتياطي والاستعادة، ثم تقييم بوابات إغلاق المرحلة.
+
+يجب أن تنتهي كل دفعة باختبار ناجح وCommit مستقل قدر الإمكان، ولا تبدأ الدفعة
+التالية إذا كانت السابقة غير مستقرة.
+
+### فحص Docker قبل البدء
+
+قبل تنفيذ الملفات يشغل:
+
+```bash
+docker version
+docker compose version
+docker info
+docker pull pgvector/pgvector:0.8.2-pg18
+```
+
+يجب أن يكون Docker Engine عاملاً، لا أن يكون Docker CLI مثبتاً فقط. إذا تعذر
+سحب Tag المحدد، يختار Tag متاح متوافق مع PostgreSQL 18 وpgvector ويوثق الإصدار
+المثبت بدلاً من استخدام `latest`.
 
 ## 6. تنظيم ملفات Docker
 
@@ -289,7 +359,7 @@ docker compose -f compose.yaml -f compose.dev.yaml up -d --build
 يضيف:
 
 ```text
-Nginx on ports 80 and 443
+Nginx on port 80, and 443 only after selecting a TLS strategy
 APP_DEBUG=false
 No source-code bind mounts
 No public PostgreSQL port
@@ -362,10 +432,22 @@ Internet -> Nginx -> Laravel PHP-FPM
 - يقدم الملفات الثابتة من `public`.
 - يمنع الوصول إلى الملفات المخفية.
 - يضبط حجم Request مناسباً لرفع الصور.
-- يدعم HTTPS عند النشر.
+- يدعم HTTPS عند النشر بعد اختيار استراتيجية TLS صريحة.
 
 يفضل أن تنسخ Nginx Image ملفات `public` من Laravel Build بدلاً من Bind Mount في
 الإنتاج.
+
+### قرار HTTPS
+
+قبل فتح المنفذ `443` في الإنتاج يجب اعتماد أحد الخيارين وتوثيقه:
+
+```text
+TLS termination inside Nginx using managed certificates/Certbot
+or
+TLS termination outside Docker using Cloudflare or a load balancer
+```
+
+لا يفتح المنفذ `443` ولا توضع ملفات شهادات وهمية في Compose قبل حسم هذا القرار.
 
 ## 10. PostgreSQL 18 وpgvector
 
@@ -407,8 +489,7 @@ postgres_data
 
 ينشأ `docker/postgres/init.sql` لتنفيذ:
 
-- إنشاء قاعدة `rehlati_ai_test` عند الحاجة.
-- تفعيل extension `vector` في قاعدتي التطوير والاختبار.
+- تفعيل extension `vector` في قاعدة الحاوية الحالية.
 - منح الصلاحيات للمستخدم المناسب.
 
 يجب توثيق أن Init Scripts تعمل عند إنشاء Volume جديد لأول مرة فقط.
@@ -435,8 +516,18 @@ DB_PASSWORD=
 تشغيل الاختبارات:
 
 ```bash
-docker compose -f compose.yaml -f compose.dev.yaml run --rm test
+docker compose -f compose.yaml -f compose.dev.yaml run --rm test-postgres vendor/bin/phpunit -c phpunit.postgres.xml
 ```
+
+كل حاوية PostgreSQL تدير قاعدة واحدة فقط:
+
+```text
+postgres      -> rehlati_ai
+postgres-test -> rehlati_ai_test
+```
+
+لا تنشأ قاعدة الاختبار داخل حاوية التطوير الأساسية، ويطبق Init Script الخاص بكل
+حاوية `CREATE EXTENSION IF NOT EXISTS vector` على قاعدتها.
 
 ## 12. Migration الخاصة بالـEmbeddings
 
@@ -454,6 +545,11 @@ embedding vector(1024) NULL
 
 إذا بقيت الاختبارات السريعة على SQLite، تستخدم migration عمود JSON بدلاً من
 `vector(1024)`.
+
+قبل تعديل Migration الحالية يجب تشغيل `php artisan migrate:status` على كل بيئة:
+
+- إذا لم تطبق Migration على أي قاعدة مشتركة أو إنتاجية، يمكن تعديلها مباشرة.
+- إذا كانت مطبقة، تنشأ Migration جديدة لتحويل العمود والقيود دون تعديل التاريخ.
 
 ### حالات Embedding
 
@@ -494,6 +590,10 @@ old embedding -> remains active
 - إضافة Partial Unique Index على `place_id`, `model_name`, و`model_version`
   عندما تكون `status = 'active'`.
 - إضافة قيد مناسب على `content_hash` بما يتوافق مع تصميم نسخ Embeddings.
+- يعتمد Partial Unique Index كآلية PostgreSQL النهائية لضمان نسخة `active`
+  واحدة.
+- لا يستخدم `active_key` في التنفيذ النهائي. تستخدم اختبارات SQLite فهرساً
+  جزئياً مكافئاً، وتثبت اختبارات PostgreSQL القيد الفعلي على `vector(1024)`.
 
 ## 13. التعامل مع Vector داخل Laravel
 
@@ -549,20 +649,21 @@ AI_SERVICE_URL=http://ai-service:8000
 
 ## 15. حدود خدمة Python وعقد Embedding
 
-توفر FastAPI عقداً مستقلاً خاصاً بالـEmbedding فقط:
+يثبت العقد الحالي العامل ولا يستبدل ضمن هذه المرحلة:
 
 ```http
-POST /v1/embeddings
+POST /internal/embeddings/generate
 ```
 
 مثال الطلب:
 
 ```json
 {
-  "contract": "embedding_v1",
-  "texts": [
-    "مكان تاريخي هادئ ومناسب للتصوير"
-  ]
+  "contract_version": "embedding_v1",
+  "request_uuid": "00000000-0000-0000-0000-000000000000",
+  "model_name": "BAAI/bge-m3",
+  "model_version": "bge-m3-v1",
+  "text": "مكان تاريخي هادئ ومناسب للتصوير"
 }
 ```
 
@@ -570,18 +671,21 @@ POST /v1/embeddings
 
 ```json
 {
-  "contract": "embedding_v1",
-  "model": "BAAI/bge-m3",
-  "model_version": "configured-version",
-  "dimensions": 1024,
-  "embeddings": [
-    [0.01, -0.02, 0.03]
-  ]
+  "contract_version": "embedding_v1",
+  "request_uuid": "00000000-0000-0000-0000-000000000000",
+  "model_name": "BAAI/bge-m3",
+  "model_version": "bge-m3-v1",
+  "dimension": 1024,
+  "embedding": [0.01, -0.02, 0.03]
 }
 ```
 
-المتجه في المثال مختصر للعرض فقط، أما الاستجابة الفعلية فيجب أن تحتوي 1024
-عنصراً لكل نص.
+المتجه في المثال مختصر للعرض فقط، أما الاستجابة الفعلية فتحتوي 1024 عنصراً.
+يبقى `X-Service-Key` و`X-Request-UUID` جزءاً من العقد الحالي.
+
+لا يضاف Batch Endpoint في المرحلة الخامسة لأنه ليس مطلوباً لتشغيل المسار الحالي.
+إذا أثبتت قياسات Backfill الحاجة إليه، يضاف لاحقاً كعقد جديد متوافق، دون تغيير
+`embedding_v1` أو كسر `InternalAiClient` واختباراته.
 
 لا تضاف Endpoints متعلقة بـIntent أو Conversation Context أو Chat Memory أو
 Chat Responses أو Conversation Sessions.
@@ -605,6 +709,23 @@ Chat Responses أو Conversation Sessions.
 - في الإنتاج يمكن تنزيله مسبقاً أو تضمينه في Image أو استخدام Volume مملوء
   مسبقاً.
 - لا ينجح `/health/ready` قبل اكتمال تحميل BGE-M3.
+
+### متطلبات الموارد
+
+قبل اعتماد إعداد الإنتاج تسجل قياسات حقيقية على CPU للخادم المستهدف:
+
+```text
+model download size
+model cache disk usage
+peak RAM during load
+steady-state RAM
+startup duration
+single inference duration
+```
+
+تحدد موارد الحاوية و`start_period` وHTTP Timeout وQueue Timeout بناء على القياس،
+لا على أرقام تقديرية فقط. يجب أن يفشل فحص الجاهزية بوضوح إذا لم تكف الذاكرة أو
+تعذر تحميل النموذج.
 
 ## 17. Health Endpoints
 
@@ -684,8 +805,6 @@ interface EmbeddingProvider
 {
     public function embed(string $text): array;
 
-    public function embedMany(array $texts): array;
-
     public function dimensions(): int;
 
     public function modelName(): string;
@@ -693,6 +812,9 @@ interface EmbeddingProvider
     public function modelVersion(): string;
 }
 ```
+
+لا تضاف `embedMany()` إلى العقد في هذه المرحلة ما دام FastAPI الحالي لا يوفر
+Batch Endpoint. يمكن إضافتها لاحقاً كتوسعة متوافقة بعد وجود استخدام فعلي لها.
 
 وينفذ بواسطة:
 
@@ -751,6 +873,21 @@ backoff = 10, 30, 60 seconds
 
 يكون Backoff داخل Job هو مصدر الحقيقة، ويكون Timeout مناسباً لتشغيل BGE-M3 على
 CPU. لا تؤدي المحاولة الفاشلة إلى تعطيل النسخة `active` الحالية.
+
+التنفيذ الحالي يستخدم `ShouldBeUnique`. لا يستبدل بـ
+`ShouldBeUniqueUntilProcessing` إلا مع تطبيق حماية السباق التالية واختبارها:
+
+1. يحسب Job `content_hash` للنص الذي سيرسله إلى FastAPI.
+2. بعد رجوع المتجه وقبل التفعيل، يعاد تحميل المكان والعلاقات الدلالية داخل
+   Transaction ويعاد حساب `content_hash`.
+3. إذا اختلف Hash الحالي عن Hash الذي ولد له المتجه، لا تصبح النتيجة `active`؛
+   تحفظ `superseded` أو تهمل وفق السياسة المعتمدة، وتبقى النسخة الصحيحة السابقة
+   فعالة.
+4. يرسل Job جديد بعد Commit للمحتوى الأحدث إذا لم يكن موجوداً في Queue.
+5. يقفل سجل النسخة الفعالة أو المفتاح المنطقي باستخدام `lockForUpdate` قبل تبديل
+   الحالات.
+
+هذه الحماية تمنع Job أقدم تنتهي متأخرة من استبدال Embedding أحدث.
 
 ## 22. Structured Logs
 
@@ -840,6 +977,10 @@ ShouldBeUniqueUntilProcessing
 لا يستدعى FastAPI
 لا تنشأ نسخة جديدة
 ```
+
+لا يكفي فحص Hash قبل استدعاء FastAPI؛ يجب إعادة فحصه وقت التفعيل كما هو موضح في
+إعداد Job. يضاف اختبار تنافس متحكم به يثبت أن آخر محتوى للمكان هو الوحيد الذي
+يمكن أن ينتهي بحالة `active`.
 
 ## 25. Seeders وBackfill
 
@@ -962,6 +1103,11 @@ php artisan schedule:work
 يمكن أن يستخدم لاحقاً لتنظيف Failed Embeddings أو اكتشاف Pending قديمة أو فحص
 الاتساق، دون توسيع النطاق إلا للمهام المطلوبة فعلياً لإغلاق المرحلة.
 
+لا توجد حالياً مهمة مجدولة مطلوبة لتوليد Embeddings. لذلك تجهيز حاوية Scheduler
+مستهدف في Dockerization، لكنه ليس بوابة حرجة لإثبات نجاح مسار Embedding ما لم
+تضاف مهمة مجدولة فعلية ضمن المرحلة. إذا بقي الجدول فارغاً، يوثق ذلك ولا يؤخر
+إغلاق وظائف Embeddings الأساسية.
+
 ## 30. إعدادات البيئة
 
 ### Laravel
@@ -982,7 +1128,10 @@ QUEUE_CONNECTION=database
 
 AI_SERVICE_URL=http://ai-service:8000
 AI_SERVICE_KEY=
-AI_SERVICE_TIMEOUT=60
+AI_SERVICE_CONNECT_TIMEOUT=2
+AI_EMBEDDING_TIMEOUT=60
+AI_EMBEDDING_MODEL=BAAI/bge-m3
+AI_EMBEDDING_MODEL_VERSION=bge-m3-v1
 AI_EMBEDDING_CONTRACT=embedding_v1
 AI_EMBEDDING_DIMENSIONS=1024
 ```
@@ -991,12 +1140,15 @@ AI_EMBEDDING_DIMENSIONS=1024
 
 ```env
 AI_SERVICE_KEY=
-AI_MODEL_NAME=BAAI/bge-m3
-AI_MODEL_VERSION=
-AI_MODEL_DIMENSIONS=1024
-AI_CONTRACT=embedding_v1
+AI_EMBEDDING_MODEL=BAAI/bge-m3
+AI_EMBEDDING_MODEL_VERSION=bge-m3-v1
+AI_EMBEDDING_DIMENSIONS=1024
+AI_EMBEDDING_CONTRACT=embedding_v1
 HF_HOME=/models/huggingface
 ```
+
+تعتمد هذه الأسماء لأنها متوافقة مع `config/ai.php` و`ai_service` الحاليين. لا
+تنشأ أسماء موازية مثل `AI_SERVICE_TIMEOUT` أو `AI_MODEL_NAME` للغرض نفسه.
 
 داخل Docker لا تستخدم Laravel:
 
@@ -1135,6 +1287,8 @@ docker compose -f compose.yaml -f compose.dev.yaml run --rm laravel php artisan 
 - Exact Cosine Search.
 - Transaction تبديل النسخ.
 - الحفاظ على النسخة القديمة عند الفشل.
+- رفض تفعيل نتيجة قديمة إذا تغير `content_hash` أثناء تنفيذ Job.
+- نجاح Partial Unique Index على PostgreSQL وبديله المكافئ في SQLite.
 
 ## 37. اختبارات FastAPI
 
@@ -1145,8 +1299,8 @@ docker compose -f compose.yaml -f compose.dev.yaml run --rm laravel php artisan 
 - رفض Service Key غير صحيح.
 - قبول Service Key صحيح.
 - صحة Contract.
-- إعادة `dimensions = 1024`.
-- Batch Embedding.
+- إعادة `dimension = 1024`.
+- التحقق أن `X-Request-UUID` يطابق `request_uuid`.
 - رفض Request فارغ.
 - رفض نصوص تتجاوز الحدود.
 - Timeout Handling من Laravel.
@@ -1236,6 +1390,7 @@ Place created or updated
 -> BGE-M3
 -> vector(1024)
 -> pending embedding saved
+-> content hash revalidated
 -> transaction activates new version
 -> previous version superseded
 -> PlaceSemanticSearch
@@ -1263,7 +1418,7 @@ Install Docker
 -> FastAPI ready
 -> BGE-M3 loaded
 -> Queue Worker running
--> Scheduler running
+-> Scheduler running when scheduled work exists
 -> Embedding Job succeeds
 -> vector(1024) stored
 -> Exact Cosine Search succeeds
@@ -1278,20 +1433,24 @@ PostgreSQL 18 + pgvector inside Docker
 Laravel inside Docker
 Nginx inside Docker
 Queue Worker inside Docker
-Scheduler inside Docker
+Scheduler image/service prepared; running when scheduled work exists
 FastAPI inside Docker
 vector(1024)
 Real BGE-M3
 EmbeddingProvider contract
+Existing embedding_v1 endpoint remains backward compatible
 Database Queue + retries
 Automatic embedding refresh
 Active version transaction safety
+Stale content_hash activation race test passing
 Exact Cosine Search
 SQLite fast tests
 PostgreSQL integration tests
 FastAPI smoke test
 Docker E2E test
 Laravel test suite passing
+Measured BGE-M3 startup, memory, disk, and inference requirements documented
+Production TLS termination strategy selected and documented
 Backup and restore procedure documented and tested
 ```
 

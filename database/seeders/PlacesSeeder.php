@@ -247,7 +247,7 @@ class PlacesSeeder extends Seeder
             'average_budget_syp_max' => $data['average_budget_syp_max'] ?? null,
             'duration_min_minutes' => $data['duration_min_minutes'] ?? null,
             'duration_max_minutes' => $data['duration_max_minutes'] ?? null,
-            'best_seasons' => isset($data['best_seasons']) ? json_encode($data['best_seasons']) : null,
+            'best_seasons' => $this->normalizeJsonArray($data['best_seasons'] ?? null),
             'best_time_of_day' => $data['best_time_of_day'] ?? null,
             'physical_difficulty' => $data['physical_difficulty'] ?? 'easy',
             'ai_recommendation_triggers' => $data['ai_recommendation_triggers'] ?? null,
@@ -259,8 +259,8 @@ class PlacesSeeder extends Seeder
             'safety_status' => $data['safety_status'] ?? 'open',
             'status' => 'Approved',
             'added_by' => $adminId,
-            'scores' => isset($data['scores']) ? json_encode($data['scores']) : null,
-            'group_suitability' => isset($data['group_suitability']) ? json_encode($data['group_suitability']) : null,
+            'scores' => $this->normalizeJsonArray($data['scores'] ?? null),
+            'group_suitability' => $this->normalizeJsonArray($data['group_suitability'] ?? null),
             'ai_recommendation_reason' => $data['ai_recommendation_reason'] ?? null,
             'google_place_id' => $data['_google_place_id'] ?? null,
             'google_rating' => $data['_google_rating'] ?? null,
@@ -271,8 +271,23 @@ class PlacesSeeder extends Seeder
                 : 0,
             'phone' => $data['_google_phone'] ?? null,
             'website' => $data['_google_website'] ?? null,
-            'google_types' => isset($data['_google_types']) ? json_encode($data['_google_types']) : null,
+            'google_types' => $this->normalizeJsonArray($data['_google_types'] ?? null),
         ];
+    }
+
+    private function normalizeJsonArray(mixed $value): ?array
+    {
+        if (is_array($value)) {
+            return $value;
+        }
+
+        if (! is_string($value)) {
+            return null;
+        }
+
+        $decoded = json_decode($value, true);
+
+        return is_array($decoded) ? $decoded : null;
     }
 
     private function parseArabicTime(string $raw): array

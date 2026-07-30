@@ -10,6 +10,7 @@
 *.py[cod]
 **/.pytest_cache/
 .env
+.env.docker
 .env.backup
 .env.production
 .phpunit.result.cache

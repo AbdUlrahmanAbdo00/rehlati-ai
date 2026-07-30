@@ -1,0 +1,29 @@
+services:
+  laravel:
+    restart: unless-stopped
+    build:
+      args:
+        COMPOSER_INSTALL_FLAGS: "--no-interaction --prefer-dist --no-dev --optimize-autoloader"
+
+  queue:
+    restart: unless-stopped
+    build:
+      args:
+        COMPOSER_INSTALL_FLAGS: "--no-interaction --prefer-dist --no-dev --optimize-autoloader"
+
+  scheduler:
+    restart: unless-stopped
+    build:
+      args:
+        COMPOSER_INSTALL_FLAGS: "--no-interaction --prefer-dist --no-dev --optimize-autoloader"
+
+  ai-service:
+    restart: unless-stopped
+
+  postgres:
+    restart: unless-stopped
+
+  nginx:
+    restart: unless-stopped
+    ports:
+      - "80:80"

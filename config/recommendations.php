@@ -62,6 +62,11 @@ return [
         'seen_category_bonus_floor' => 0.20,
     ],
 
+    'inspiration' => [
+        'semantic_candidate_limit' => 50,
+        'semantic_weight' => 0.25,
+    ],
+
     'algorithms' => [
         'rule_v1' => [
             'name' => 'Balanced Rule-Based Ranking',

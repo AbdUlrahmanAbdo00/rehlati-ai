@@ -2,6 +2,7 @@
 
 namespace Tests\Unit;
 
+use App\Contracts\PlaceSemanticSearch;
 use App\Models\Place;
 use App\Models\User;
 use App\Models\UserInteraction;
@@ -108,5 +109,100 @@ class RecommendationScoringEngineTest extends TestCase
         } finally {
             Config::set('recommendations', $original);
         }
+    }
+
+    public function test_inspiration_context_triggers_semantic_candidate_boosting(): void
+    {
+        $user = User::factory()->create();
+
+        $nature = Place::factory()->withScores([
+            'history_score' => 20,
+            'nature_score' => 80,
+            'family_score' => 30,
+            'romantic_score' => 20,
+            'culture_score' => 30,
+            'food_score' => 20,
+            'shopping_score' => 10,
+            'photography_score' => 85,
+            'adventure_score' => 70,
+            'crowdedness_score' => 25,
+        ])->create([
+            'category' => 'Nature',
+            'google_rating' => 3.5,
+            'popularity_score' => 55,
+            'budget_tier' => 'medium',
+            'status' => 'Approved',
+            'safety_status' => 'open',
+        ]);
+
+        $historical = Place::factory()->withScores([
+            'history_score' => 80,
+            'nature_score' => 20,
+            'family_score' => 30,
+            'romantic_score' => 20,
+            'culture_score' => 30,
+            'food_score' => 20,
+            'shopping_score' => 10,
+            'photography_score' => 30,
+            'adventure_score' => 20,
+            'crowdedness_score' => 25,
+        ])->create([
+            'category' => 'Historical',
+            'google_rating' => 3.5,
+            'popularity_score' => 55,
+            'budget_tier' => 'medium',
+            'status' => 'Approved',
+            'safety_status' => 'open',
+        ]);
+
+        $fakeSemanticSearch = new class($nature->id, $historical->id) implements PlaceSemanticSearch {
+            public array $lastCall = [];
+
+            public function __construct(
+                private readonly int $natureId,
+                private readonly int $historicalId,
+            ) {}
+
+            public function search(string $query, int $limit = 20, array $filters = []): \Illuminate\Support\Collection
+            {
+                $this->lastCall = compact('query', 'limit', 'filters');
+
+                return collect([
+                    (object) [
+                        'place_id' => $this->natureId,
+                        'semantic_similarity' => 0.96,
+                    ],
+                    (object) [
+                        'place_id' => $this->historicalId,
+                        'semantic_similarity' => 0.18,
+                    ],
+                ]);
+            }
+        };
+
+        $this->app->instance(PlaceSemanticSearch::class, $fakeSemanticSearch);
+
+        $engine = app(RecommendationScoringEngine::class);
+        $result = $engine->recommend($user, [
+            'inspiration_text' => 'I want green mountains, photography, and a medium budget trip away from work pressure',
+            'inspiration' => [
+                'travel_motivation' => 'relaxation',
+                'environment_preference' => 'green mountains',
+                'weather_preference' => 'sunny and warm',
+                'exploration_level' => 'hidden gems',
+                'special_interests' => ['photography'],
+                'budget_tier' => 'medium',
+            ],
+        ], 'rule_v1');
+
+        $this->assertTrue($result['inspiration_used']);
+        $this->assertNotNull($result['semantic_query']);
+        $this->assertStringContainsString('green mountains', $result['semantic_query']);
+        $this->assertSame($nature->id, $result['items']->first()['place']->id);
+        $this->assertGreaterThan(
+            $result['items']->skip(1)->first()['score_breakdown']['semantic_match'],
+            $result['items']->first()['score_breakdown']['semantic_match']
+        );
+        $this->assertSame('medium', $fakeSemanticSearch->lastCall['filters']['budget_tier'] ?? null);
     }
 }

@@ -1,5 +1,6 @@
 from contextlib import asynccontextmanager
 from hmac import compare_digest
+from math import isfinite
 from uuid import UUID
 
 from fastapi import FastAPI, Header, HTTPException, status
@@ -17,6 +18,7 @@ def create_app(
     provider = provider or BgeM3EmbeddingProvider(
         settings.embedding_model_name,
         settings.embedding_model_version,
+        settings.embedding_model_path,
     )
 
     @asynccontextmanager
@@ -33,11 +35,17 @@ def create_app(
         return {"status": "live"}
 
     @app.get("/health/ready")
-    def ready() -> dict[str, str]:
+    def ready() -> dict[str, object]:
         if not getattr(provider, "is_loaded", True):
             raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="model_not_ready")
 
-        return {"status": "ready"}
+        return {
+            "status": "ready",
+            "model": provider.model_name,
+            "model_version": provider.model_version,
+            "dimensions": settings.embedding_dimensions,
+            "contract": settings.embedding_contract,
+        }
 
     @app.post("/internal/embeddings/generate", response_model=EmbeddingResponse)
     def generate_embedding(
@@ -53,6 +61,11 @@ def create_app(
             raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="unsupported_model_version")
 
         vector = provider.embed(payload.text)
+        if len(vector) != settings.embedding_dimensions or any(not isfinite(value) for value in vector):
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail="invalid_embedding_dimensions",
+            )
 
         return EmbeddingResponse(
             request_uuid=payload.request_uuid,

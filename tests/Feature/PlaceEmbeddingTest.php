@@ -26,6 +26,7 @@ class PlaceEmbeddingTest extends TestCase
         config()->set('ai.service.key', 'test-service-key');
         config()->set('ai.embeddings.model_name', 'BAAI/bge-m3');
         config()->set('ai.embeddings.model_version', 'bge-m3-v1');
+        config()->set('ai.embeddings.dimensions', 3);
     }
 
     public function test_document_is_bilingual_versioned_and_excludes_dynamic_ranking_features(): void
@@ -148,6 +149,27 @@ class PlaceEmbeddingTest extends TestCase
         $this->assertDatabaseCount('place_embeddings', 2);
     }
 
+    public function test_stale_result_cannot_replace_the_active_embedding(): void
+    {
+        $place = Place::factory()->create(['description_en' => 'Version one']);
+        $service = app(PlaceEmbeddingService::class);
+        $this->fakeSuccessfulEmbedding([0.1, 0.2, 0.3]);
+        $active = $service->generate($place);
+
+        $place->update(['description_en' => 'Version two']);
+        Http::fake(function (Request $request) use ($place) {
+            $place->update(['description_en' => 'Version three']);
+
+            return $this->successfulEmbeddingResponse($request, [0.4, 0.5, 0.6]);
+        });
+
+        $stale = $service->generate($place->fresh());
+
+        $this->assertSame(PlaceEmbedding::STATUS_SUPERSEDED, $stale->status);
+        $this->assertSame(PlaceEmbedding::STATUS_ACTIVE, $active->fresh()->status);
+        $this->assertSame($active->id, $place->fresh()->activeEmbedding->id);
+    }
+
     public function test_each_model_version_can_have_one_active_embedding(): void
     {
         $place = Place::factory()->create();
@@ -209,6 +231,24 @@ class PlaceEmbeddingTest extends TestCase
 
         Queue::assertPushed(GeneratePlaceEmbedding::class, 1);
         Queue::assertPushed(fn (GeneratePlaceEmbedding $job): bool => $job->placeId === $eligible->id);
+    }
+
+    public function test_semantic_model_changes_coalesce_into_one_queued_refresh_job(): void
+    {
+        config()->set('ai.embeddings.auto_refresh', true);
+        Queue::fake();
+
+        $place = Place::factory()->create();
+        Queue::assertPushed(GeneratePlaceEmbedding::class, 1);
+
+        $place->update(['google_rating' => 4.9]);
+        Queue::assertPushed(GeneratePlaceEmbedding::class, 1);
+
+        $place->update(['description_en' => 'Updated semantic description']);
+        $place->tags()->create(['tag' => 'photography', 'tag_type' => 'activity']);
+        $place->demographics()->create(['family_friendly' => true]);
+
+        Queue::assertPushed(GeneratePlaceEmbedding::class, 1);
     }
 
     /** @param array<int, float> $vector */

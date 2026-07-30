@@ -36,6 +36,24 @@ class RecommendationController extends Controller
      *
      *         @OA\Schema(type="string", example="rule_v1")),
      *
+     *     @OA\Parameter(name="inspiration_text", in="query", required=false,
+     *         description="Free-form inspiration text coming from the chat layer or user prompt",
+     *
+     *         @OA\Schema(type="string", example="I want green mountains, photography, and a medium budget")),
+     *
+     *     @OA\Parameter(name="inspiration", in="query", required=false,
+     *         description="Structured inspiration context used to build semantic retrieval text",
+     *
+     *         @OA\Schema(type="object",
+     *             @OA\Property(property="travel_motivation", type="string", example="relaxation"),
+     *             @OA\Property(property="environment_preference", type="string", example="green mountains"),
+     *             @OA\Property(property="weather_preference", type="string", example="winter and snow"),
+     *             @OA\Property(property="exploration_level", type="string", example="hidden gems"),
+     *             @OA\Property(property="special_interests", type="array", @OA\Items(type="string", example="photography")),
+     *             @OA\Property(property="budget_tier", type="string", enum={"free","low","medium","high"}, example="medium"),
+     *             @OA\Property(property="query_text", type="string", example="I want a scenic trip away from work pressure")
+     *         )),
+     *
      *     @OA\Parameter(name="X-Request-UUID", in="header", required=false,
      *         description="Optional correlation UUID; Laravel generates one when omitted",
      *
@@ -73,6 +91,9 @@ class RecommendationController extends Controller
      *             @OA\Property(property="interaction_weights_version", type="string", example="interaction_v1"),
      *             @OA\Property(property="user_state", type="string", enum={"pure_cold_start","preference_cold_start","behavioral_user"}),
      *             @OA\Property(property="profile_confidence", type="number", format="float", example=0.72),
+     *             @OA\Property(property="inspiration_used", type="boolean", example=true),
+     *             @OA\Property(property="semantic_query", type="string", nullable=true, example="دافع السفر: relaxation. تفضيل البيئة: green mountains. ..."),
+     *             @OA\Property(property="semantic_candidate_count", type="integer", example=12),
      *             @OA\Property(property="fallback_used", type="boolean", example=false),
      *             @OA\Property(property="data", type="array",
      *
@@ -92,6 +113,9 @@ class RecommendationController extends Controller
      *                         @OA\Property(property="place_quality", type="number", format="float", example=0.74),
      *                         @OA\Property(property="popularity", type="number", format="float", example=0.66),
      *                         @OA\Property(property="google_rating", type="number", format="float", example=0.86, description="Backward-compatible key containing the normalized combined Google + local rating"),
+     *                         @OA\Property(property="semantic_match", type="number", format="float", example=0.91),
+     *                         @OA\Property(property="semantic_weight", type="number", format="float", example=0.25),
+     *                         @OA\Property(property="semantic_boost", type="number", format="float", example=0.23),
      *                         @OA\Property(property="diversity_bonus", type="number", format="float", example=0.40)
      *                     ),
      *                     @OA\Property(property="place", type="object", description="PlaceResource object")
@@ -133,6 +157,16 @@ class RecommendationController extends Controller
             'lat' => ['sometimes', 'numeric', 'between:-90,90'],
             'lng' => ['sometimes', 'numeric', 'between:-180,180'],
             'radius_km' => ['sometimes', 'numeric', 'min:1', 'max:500'],
+            'inspiration_text' => ['sometimes', 'nullable', 'string', 'max:5000'],
+            'inspiration' => ['sometimes', 'array'],
+            'inspiration.travel_motivation' => ['sometimes', 'nullable', 'string', 'max:255'],
+            'inspiration.environment_preference' => ['sometimes', 'nullable', 'string', 'max:255'],
+            'inspiration.weather_preference' => ['sometimes', 'nullable', 'string', 'max:255'],
+            'inspiration.exploration_level' => ['sometimes', 'nullable', 'string', 'max:255'],
+            'inspiration.special_interests' => ['sometimes', 'array'],
+            'inspiration.special_interests.*' => ['string', 'max:100'],
+            'inspiration.budget_tier' => ['sometimes', 'nullable', 'in:free,low,medium,high'],
+            'inspiration.query_text' => ['sometimes', 'nullable', 'string', 'max:5000'],
         ]);
 
         $algorithm = $params['algorithm'] ?? null;
@@ -169,6 +203,9 @@ class RecommendationController extends Controller
                 'score_breakdown' => $item['score_breakdown'],
                 'place' => new PlaceResource($item['place']),
             ])->values(),
+            'inspiration_used' => $result['inspiration_used'],
+            'semantic_query' => $result['semantic_query'],
+            'semantic_candidate_count' => $result['semantic_candidate_count'],
             'meta' => [
                 'total' => $result['items']->take($limit)->count(),
                 'limit' => $limit,

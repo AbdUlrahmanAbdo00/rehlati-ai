@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\API\Admin\AdminPlaceController;
 use App\Http\Controllers\API\AuthController;
+use App\Http\Controllers\API\EmbeddingSearchController;
 use App\Http\Controllers\API\ChatMessageController;
 use App\Http\Controllers\API\ChatSessionController;
 use App\Http\Controllers\API\FavoriteController;
@@ -29,6 +30,8 @@ Route::get('places/search', [PlaceController::class, 'search']);
 Route::get('places/{place}/ratings', [PlaceRatingController::class, 'index'])->whereNumber('place');
 Route::get('places/{id}', [PlaceController::class, 'show'])->whereNumber('id');
 Route::get('places', [PlaceController::class, 'index']);
+Route::get('embeddings/search', [EmbeddingSearchController::class, 'index'])
+    ->withoutMiddleware('auth:api');
 
 Route::middleware('auth:api')->group(function (): void {
 

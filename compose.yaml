@@ -1,0 +1,152 @@
+name: rehlati-ai
+
+x-laravel-environment: &laravel-environment
+  APP_ENV: ${APP_ENV:-local}
+  APP_DEBUG: ${APP_DEBUG:-true}
+  APP_KEY: ${APP_KEY:-}
+  APP_URL: ${APP_URL:-http://localhost:8080}
+  JWT_SECRET: ${JWT_SECRET:-}
+  LOG_CHANNEL: stderr
+  CACHE_DRIVER: redis
+  DB_CONNECTION: pgsql
+  DB_HOST: postgres
+  DB_PORT: 5432
+  DB_DATABASE: ${DB_DATABASE:-rehlati_ai}
+  DB_USERNAME: ${DB_USERNAME:-rehlati_app}
+  DB_PASSWORD: ${DB_PASSWORD:-local-dev-postgres-change-me}
+  QUEUE_CONNECTION: database
+  REDIS_CLIENT: predis
+  REDIS_HOST: redis
+  REDIS_PORT: 6379
+  REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+  REDIS_DB: ${REDIS_DB:-0}
+  REDIS_CACHE_DB: ${REDIS_CACHE_DB:-1}
+  AI_SERVICE_URL: http://ai-service:8000
+  AI_SERVICE_KEY: ${AI_SERVICE_KEY:-0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef}
+  AI_SERVICE_CONNECT_TIMEOUT: ${AI_SERVICE_CONNECT_TIMEOUT:-2}
+  AI_EMBEDDING_TIMEOUT: ${AI_EMBEDDING_TIMEOUT:-60}
+  AI_EMBEDDING_CONTRACT: embedding_v1
+  AI_EMBEDDING_DIMENSIONS: 1024
+  AI_EMBEDDING_MODEL: BAAI/bge-m3
+  AI_EMBEDDING_MODEL_VERSION: ${AI_EMBEDDING_MODEL_VERSION:-bge-m3-v1}
+  AI_EMBEDDING_AUTO_REFRESH: ${AI_EMBEDDING_AUTO_REFRESH:-true}
+
+x-laravel-service: &laravel-service
+  image: rehlati-ai-laravel:${APP_IMAGE_TAG:-local}
+  build:
+    context: .
+    dockerfile: docker/php/Dockerfile
+  environment: *laravel-environment
+  depends_on:
+    postgres:
+      condition: service_healthy
+    redis:
+      condition: service_healthy
+
+services:
+  laravel:
+    <<: *laravel-service
+
+  queue:
+    <<: *laravel-service
+    restart: unless-stopped
+    command:
+      - php
+      - artisan
+      - queue:work
+      - database
+      - --queue=embeddings,default
+      - --sleep=3
+      - --timeout=300
+      - --max-time=3600
+
+  scheduler:
+    <<: *laravel-service
+    command: ["php", "artisan", "schedule:work"]
+
+  ai-service:
+    depends_on:
+      model-downloader:
+        condition: service_completed_successfully
+    build:
+      context: .
+      dockerfile: docker/python/Dockerfile
+    environment:
+      AI_SERVICE_KEY: ${AI_SERVICE_KEY:-0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef}
+      AI_EMBEDDING_MODEL: BAAI/bge-m3
+      AI_EMBEDDING_MODEL_VERSION: ${AI_EMBEDDING_MODEL_VERSION:-bge-m3-v1}
+      AI_EMBEDDING_DIMENSIONS: 1024
+      AI_EMBEDDING_CONTRACT: embedding_v1
+      MODEL_PATH: /app/models/bge-m3
+      HF_HUB_DISABLE_XET: "1"
+    volumes:
+      - shared_models:/app/models
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready', timeout=5)"
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 180s
+
+  model-downloader:
+    build:
+      context: .
+      dockerfile: docker/python/Dockerfile
+    environment:
+      AI_SERVICE_KEY: ${AI_SERVICE_KEY:-0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef}
+      AI_EMBEDDING_MODEL: BAAI/bge-m3
+      AI_EMBEDDING_MODEL_VERSION: ${AI_EMBEDDING_MODEL_VERSION:-bge-m3-v1}
+      AI_EMBEDDING_DIMENSIONS: 1024
+      AI_EMBEDDING_CONTRACT: embedding_v1
+      MODEL_PATH: /app/models/bge-m3
+      HF_HUB_DISABLE_XET: "1"
+      HF_HUB_DISABLE_TELEMETRY: "1"
+    command: ["python", "scripts/download_model.py"]
+    volumes:
+      - huggingface_cache:/models/huggingface
+      - shared_models:/app/models
+    restart: "no"
+
+  postgres:
+    image: pgvector/pgvector:0.8.2-pg18
+    environment:
+      POSTGRES_DB: ${DB_DATABASE:-rehlati_ai}
+      POSTGRES_USER: ${DB_USERNAME:-rehlati_app}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-local-dev-postgres-change-me}
+    volumes:
+      - postgres_data:/var/lib/postgresql
+      - ./docker/postgres/init.sql:/docker-entrypoint-initdb.d/10-vector.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  redis:
+    build:
+      context: .
+      dockerfile: docker/redis/Dockerfile
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    volumes:
+      - redis_data:/data
+
+  nginx:
+    build:
+      context: .
+      dockerfile: docker/nginx/Dockerfile
+    depends_on:
+      - laravel
+
+volumes:
+  postgres_data:
+  huggingface_cache:
+  shared_models:
+  redis_data:

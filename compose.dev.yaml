@@ -1,0 +1,90 @@
+services:
+  laravel:
+    volumes:
+      - ./:/var/www/html
+
+  queue:
+    volumes:
+      - ./:/var/www/html
+
+  scheduler:
+    volumes:
+      - ./:/var/www/html
+
+  ai-service:
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./ai_service/app:/service/app:ro
+      - shared_models:/app/models
+
+  postgres:
+    ports:
+      - "5433:5432"
+
+  redis:
+    ports:
+      - "6379:6379"
+
+  postgres-test:
+    image: pgvector/pgvector:0.8.2-pg18
+    environment:
+      POSTGRES_DB: rehlati_ai_test
+      POSTGRES_USER: ${TEST_DB_USERNAME:-rehlati_test}
+      POSTGRES_PASSWORD: ${TEST_DB_PASSWORD:-local-test-postgres-change-me}
+    tmpfs:
+      - /var/lib/postgresql
+    volumes:
+      - ./docker/postgres/init.sql:/docker-entrypoint-initdb.d/10-vector.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  test:
+    build:
+      context: .
+      dockerfile: docker/php/Dockerfile
+    environment:
+      APP_ENV: testing
+      APP_KEY: ${APP_KEY:-}
+      JWT_SECRET: testing-only-jwt-secret-not-for-production
+      DB_CONNECTION: sqlite
+      DB_DATABASE: ":memory:"
+      CACHE_DRIVER: array
+      QUEUE_CONNECTION: sync
+      SESSION_DRIVER: array
+      AI_EMBEDDING_AUTO_REFRESH: "false"
+    volumes:
+      - ./:/var/www/html
+
+  test-postgres:
+    build:
+      context: .
+      dockerfile: docker/php/Dockerfile
+    environment:
+      APP_ENV: testing
+      APP_KEY: ${APP_KEY:-}
+      JWT_SECRET: testing-only-jwt-secret-not-for-production
+      DB_CONNECTION: pgsql
+      DB_HOST: postgres-test
+      DB_PORT: 5432
+      DB_DATABASE: rehlati_ai_test
+      DB_USERNAME: ${TEST_DB_USERNAME:-rehlati_test}
+      DB_PASSWORD: ${TEST_DB_PASSWORD:-local-test-postgres-change-me}
+      CACHE_DRIVER: array
+      QUEUE_CONNECTION: sync
+      SESSION_DRIVER: array
+      AI_EMBEDDING_AUTO_REFRESH: "false"
+    depends_on:
+      postgres-test:
+        condition: service_healthy
+    volumes:
+      - ./:/var/www/html
+
+  nginx:
+    ports:
+      - "8080:80"
+    volumes:
+      - ./public:/var/www/html/public:ro

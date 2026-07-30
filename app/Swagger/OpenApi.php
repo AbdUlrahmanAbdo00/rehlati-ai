@@ -12,7 +12,7 @@ use OpenApi\Annotations as OA;
  * )
  *
  * @OA\Server(
- *     url="/api",
+ *     url="http://localhost:8080/api",
  *     description="Local development server"
  * )
  */

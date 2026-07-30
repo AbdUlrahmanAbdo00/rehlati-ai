@@ -26,10 +26,11 @@ the content hash.
 ## Version lifecycle
 
 Rows in `place_embeddings` use `pending`, `active`, `failed`, or `superseded`.
-Only one row can own the unique `active_key` for a place/model/version. A changed
-document creates or retries a separate row. The previous active row is changed
-to `superseded` only after Python returns a valid vector and the replacement is
-saved in one transaction.
+PostgreSQL enforces one active row per place/model/version using a partial unique
+index. A changed document creates or retries a separate row. The previous active
+row is changed to `superseded` only after Python returns a valid vector, the
+current content hash is revalidated, and the replacement is saved in one
+transaction.
 
 Unchanged hashes reuse the active row without another model call. Failed rows
 keep a reason and increment `attempt_count`. `GeneratePlaceEmbedding` tries at
@@ -49,15 +50,17 @@ Configure the same values in Laravel and the Python service:
 
 ```text
 AI_SERVICE_KEY=<long random secret>
+AI_EMBEDDING_CONTRACT=embedding_v1
+AI_EMBEDDING_DIMENSIONS=1024
 AI_EMBEDDING_MODEL=BAAI/bge-m3
 AI_EMBEDDING_MODEL_VERSION=bge-m3-v1
 ```
 
-Start the service using Python 3.11 or 3.12, configure a persistent Laravel
-queue, then enqueue approved/open places:
+Start the service using Python 3.12, configure the database queue, then enqueue
+approved/open places:
 
 ```text
-php artisan embeddings:sync-places
+php artisan embeddings:sync-places --batch=100
 php artisan embeddings:sync-places --place=12 --place=15
 ```
 

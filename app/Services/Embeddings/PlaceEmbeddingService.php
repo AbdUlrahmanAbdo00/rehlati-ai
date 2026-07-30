@@ -2,9 +2,9 @@
 
 namespace App\Services\Embeddings;
 
+use App\Contracts\EmbeddingProvider;
 use App\Models\Place;
 use App\Models\PlaceEmbedding;
-use App\Services\AI\InternalAiClient;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Throwable;
@@ -13,14 +13,15 @@ class PlaceEmbeddingService
 {
     public function __construct(
         private readonly PlaceEmbeddingDocumentBuilder $documentBuilder,
-        private readonly InternalAiClient $aiClient,
+        private readonly EmbeddingProvider $embeddingProvider,
     ) {}
 
     public function generate(Place $place): PlaceEmbedding
     {
         $modelName = (string) config('ai.embeddings.model_name');
         $modelVersion = (string) config('ai.embeddings.model_version');
-        $contentHash = $this->documentBuilder->contentHash($place);
+        $documentText = $this->documentBuilder->text($place);
+        $contentHash = hash('sha256', $documentText);
 
         $active = PlaceEmbedding::query()
             ->where('place_id', $place->id)
@@ -51,26 +52,50 @@ class PlaceEmbeddingService
         ])->save();
 
         try {
-            $result = $this->aiClient->generateEmbedding($this->documentBuilder->text($place), $requestUuid);
+            $result = $this->embeddingProvider->embed($documentText, $requestUuid);
 
-            return DB::transaction(function () use ($embedding, $result, $modelName, $modelVersion): PlaceEmbedding {
-                PlaceEmbedding::query()
+            return DB::transaction(function () use (
+                $embedding,
+                $result,
+                $modelName,
+                $modelVersion,
+                $contentHash
+            ): PlaceEmbedding {
+                $currentPlace = Place::query()
+                    ->whereKey($embedding->place_id)
+                    ->lockForUpdate()
+                    ->firstOrFail();
+                $currentHash = $this->documentBuilder->contentHash($currentPlace);
+
+                if (! hash_equals($contentHash, $currentHash)) {
+                    $embedding->forceFill([
+                        'embedding' => $result['embedding'],
+                        'embedding_dimension' => $result['dimension'],
+                        'status' => PlaceEmbedding::STATUS_SUPERSEDED,
+                        'failure_reason' => null,
+                    ])->save();
+
+                    return $embedding->fresh();
+                }
+
+                $activeIds = PlaceEmbedding::query()
                     ->where('place_id', $embedding->place_id)
                     ->where('model_name', $modelName)
                     ->where('model_version', $modelVersion)
                     ->where('status', PlaceEmbedding::STATUS_ACTIVE)
                     ->lockForUpdate()
-                    ->update([
+                    ->pluck('id');
+                if ($activeIds->isNotEmpty()) {
+                    PlaceEmbedding::query()->whereKey($activeIds)->update([
                         'status' => PlaceEmbedding::STATUS_SUPERSEDED,
-                        'active_key' => null,
                     ]);
+                }
 
                 $embedding->forceFill([
                     'embedding' => $result['embedding'],
                     'embedding_dimension' => $result['dimension'],
                     'status' => PlaceEmbedding::STATUS_ACTIVE,
                     'failure_reason' => null,
-                    'active_key' => $this->activeKey($embedding),
                 ])->save();
 
                 return $embedding->fresh();
@@ -79,19 +104,9 @@ class PlaceEmbeddingService
             $embedding->forceFill([
                 'status' => PlaceEmbedding::STATUS_FAILED,
                 'failure_reason' => Str::limit($exception->getMessage(), 2000),
-                'active_key' => null,
             ])->save();
 
             throw $exception;
         }
-    }
-
-    private function activeKey(PlaceEmbedding $embedding): string
-    {
-        return hash('sha256', implode(':', [
-            $embedding->place_id,
-            $embedding->model_name,
-            $embedding->model_version,
-        ]));
     }
 }

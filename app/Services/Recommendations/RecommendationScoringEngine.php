@@ -2,10 +2,13 @@
 
 namespace App\Services\Recommendations;
 
+use App\Contracts\PlaceSemanticSearch;
 use App\Models\Place;
 use App\Models\User;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Str;
 use InvalidArgumentException;
+use Throwable;
 
 class RecommendationScoringEngine
 {
@@ -38,7 +41,10 @@ class RecommendationScoringEngine
         'google_rating',
     ];
 
-    public function __construct(private readonly BehaviorAnalyzer $behaviorAnalyzer) {}
+    public function __construct(
+        private readonly BehaviorAnalyzer $behaviorAnalyzer,
+        private readonly PlaceSemanticSearch $semanticSearch,
+    ) {}
 
     public function recommend(User $user, array $filters = [], ?string $algorithmVersion = null): array
     {
@@ -47,14 +53,33 @@ class RecommendationScoringEngine
         $algorithmWeights = $this->normalizeWeights($algorithm['weights'] ?? []);
         $analysis = $this->behaviorAnalyzer->analyze($user->id);
         $state = (string) ($analysis['user_state'] ?? 'pure_cold_start');
+        $inspiration = $this->normalizeInspirationContext($filters);
+        $semanticContext = $this->semanticContext($inspiration, $filters, $algorithmVersion);
+        $effectiveFilters = $this->effectiveFilters($filters, $inspiration);
 
-        $places = $this->candidateQuery($filters)->with(['images'])->get();
+        $candidateQuery = $this->candidateQuery($effectiveFilters);
+        if ($semanticContext['candidate_ids'] !== []) {
+            $candidateQuery->whereIn('id', $semanticContext['candidate_ids']);
+        }
+
+        $places = $candidateQuery->with(['images'])->get();
+        if ($places->isEmpty() && $semanticContext['candidate_ids'] !== []) {
+            $places = $this->candidateQuery($effectiveFilters)->with(['images'])->get();
+        }
+
         if ($places->isEmpty()) {
-            return $this->emptyResult($algorithmVersion, $algorithm, $analysis);
+            return $this->emptyResult($algorithmVersion, $algorithm, $analysis, $semanticContext);
         }
 
         $rawItems = $places
-            ->map(fn (Place $place): array => $this->scorePlace($place, $analysis, $state, $algorithmWeights))
+            ->map(fn (Place $place): array => $this->scorePlace(
+                $place,
+                $analysis,
+                $state,
+                $algorithmWeights,
+                $semanticContext['scores'][$place->id] ?? null,
+                $semanticContext['query']
+            ))
             ->sortByDesc('raw_score')
             ->values()
             ->map(function (array $item, int $index): array {
@@ -71,6 +96,9 @@ class RecommendationScoringEngine
             'interaction_weights_version' => $analysis['interaction_weights_version'],
             'user_state' => $state,
             'profile_confidence' => $analysis['confidence'],
+            'inspiration_used' => $semanticContext['used'],
+            'semantic_query' => $semanticContext['query'],
+            'semantic_candidate_count' => count($semanticContext['candidate_ids']),
             'items' => $items,
         ];
     }
@@ -88,7 +116,14 @@ class RecommendationScoringEngine
             })->values()->all();
     }
 
-    private function scorePlace(Place $place, array $analysis, string $state, array $algorithmWeights): array
+    private function scorePlace(
+        Place $place,
+        array $analysis,
+        string $state,
+        array $algorithmWeights,
+        ?float $semanticMatch = null,
+        ?string $semanticQuery = null,
+    ): array
     {
         $behaviorMatch = $this->behaviorMatch($analysis['behavior_profile'] ?? [], $place);
         $preferenceMatch = $this->preferenceMatch($analysis['preference_profile'] ?? [], $place);
@@ -99,6 +134,9 @@ class RecommendationScoringEngine
         $placeQuality = $this->placeQuality($place);
         $popularity = $this->popularity($place);
         $googleRating = $this->googleRating($place);
+        $semanticMatch = $semanticMatch !== null ? min(1.0, max(0.0, $semanticMatch)) : 0.0;
+        $semanticWeight = $semanticMatch > 0.0 ? (float) config('recommendations.inspiration.semantic_weight', 0.25) : 0.0;
+        $semanticBoost = $semanticMatch * $semanticWeight;
 
         $components = [
             'behavior_match' => $state === 'behavioral_user' ? $personalizationMatch : $behaviorMatch,
@@ -122,7 +160,7 @@ class RecommendationScoringEngine
         foreach ($components as $key => $value) {
             $weighted[$key] = ($weights[$key] ?? 0.0) * $value;
         }
-        $rawScore = array_sum($weighted);
+        $rawScore = array_sum($weighted) + $semanticBoost;
 
         return [
             'place' => $place,
@@ -139,6 +177,10 @@ class RecommendationScoringEngine
                 'place_quality' => round($placeQuality, 4),
                 'popularity' => round($popularity, 4),
                 'google_rating' => round($googleRating, 4),
+                'semantic_match' => round($semanticMatch, 4),
+                'semantic_weight' => round($semanticWeight, 4),
+                'semantic_boost' => round($semanticBoost, 4),
+                'semantic_query' => $semanticQuery,
                 'diversity_bonus' => 0.0,
                 'formula_weights' => collect($weights)->map(fn ($weight) => round((float) $weight, 4))->all(),
                 'weighted_components' => collect($weighted)->map(fn ($value) => round((float) $value, 4))->all(),
@@ -173,11 +215,11 @@ class RecommendationScoringEngine
             $category = $winner['place']->category ?: 'unknown';
             $categoryCounts[$category] = (int) ($categoryCounts[$category] ?? 0) + 1;
             $winner['final_rank'] = $selected->count() + 1;
-            $winner['final_score'] = round($winner['_rerank_score'], 4);
-            $winner['score'] = $winner['final_score'];
-            $winner['score_breakdown']['diversity_bonus'] = round($winner['_diversity_bonus'], 4);
-            $winner['reason_codes'] = $this->reasonCodes($winner);
-            unset($winner['_rerank_score'], $winner['_diversity_bonus'], $winner['_user_state']);
+        $winner['final_score'] = round($winner['_rerank_score'], 4);
+        $winner['score'] = $winner['final_score'];
+        $winner['score_breakdown']['diversity_bonus'] = round($winner['_diversity_bonus'], 4);
+        $winner['reason_codes'] = $this->reasonCodes($winner);
+        unset($winner['_rerank_score'], $winner['_diversity_bonus'], $winner['_user_state']);
             $selected->push($winner);
 
             $remaining = $remaining
@@ -210,6 +252,9 @@ class RecommendationScoringEngine
         }
         if ($breakdown['google_rating'] >= 0.8) {
             $reasons[] = 'high_combined_rating';
+        }
+        if (($breakdown['semantic_match'] ?? 0.0) >= 0.65) {
+            $reasons[] = 'matches_inspiration_context';
         }
         if ($breakdown['diversity_bonus'] >= 1.0 && $item['final_rank'] < $item['raw_rank']) {
             $reasons[] = 'category_diversity';
@@ -300,6 +345,128 @@ class RecommendationScoringEngine
         return $query;
     }
 
+    private function effectiveFilters(array $filters, array $inspiration): array
+    {
+        $effective = $filters;
+
+        foreach (['city', 'governorate', 'category', 'budget_tier'] as $field) {
+            if (empty($effective[$field]) && ! empty($inspiration[$field])) {
+                $effective[$field] = $inspiration[$field];
+            }
+        }
+
+        return $effective;
+    }
+
+    private function normalizeInspirationContext(array $filters): array
+    {
+        $inspiration = (array) ($filters['inspiration'] ?? []);
+        $queryText = trim((string) ($filters['inspiration_text'] ?? $inspiration['query_text'] ?? ''));
+
+        $specialInterests = $inspiration['special_interests'] ?? [];
+        if (is_string($specialInterests)) {
+            $specialInterests = [$specialInterests];
+        }
+        if (! is_array($specialInterests)) {
+            $specialInterests = [];
+        }
+
+        return [
+            'query_text' => $queryText,
+            'travel_motivation' => trim((string) ($inspiration['travel_motivation'] ?? $inspiration['motivation'] ?? '')),
+            'environment_preference' => trim((string) ($inspiration['environment_preference'] ?? $inspiration['environment'] ?? '')),
+            'weather_preference' => trim((string) ($inspiration['weather_preference'] ?? $inspiration['weather'] ?? '')),
+            'exploration_level' => trim((string) ($inspiration['exploration_level'] ?? $inspiration['exploration'] ?? '')),
+            'special_interests' => collect($specialInterests)
+                ->map(fn ($item): string => trim((string) $item))
+                ->filter()
+                ->values()
+                ->all(),
+            'budget_tier' => trim((string) ($inspiration['budget_tier'] ?? $filters['budget_tier'] ?? '')),
+            'notes' => trim((string) ($inspiration['notes'] ?? '')),
+            'city' => trim((string) ($inspiration['city'] ?? $filters['city'] ?? '')),
+            'governorate' => trim((string) ($inspiration['governorate'] ?? $filters['governorate'] ?? '')),
+            'category' => trim((string) ($inspiration['category'] ?? $filters['category'] ?? '')),
+        ];
+    }
+
+    private function semanticContext(array $inspiration, array $filters, string $algorithmVersion): array
+    {
+        $query = $this->buildSemanticQuery($inspiration);
+        if ($query === '') {
+            return [
+                'used' => false,
+                'query' => null,
+                'candidate_ids' => [],
+                'scores' => [],
+            ];
+        }
+
+        $semanticFilters = array_filter([
+            'city' => $inspiration['city'] ?: ($filters['city'] ?? null),
+            'governorate' => $inspiration['governorate'] ?: ($filters['governorate'] ?? null),
+            'category' => $inspiration['category'] ?: ($filters['category'] ?? null),
+            'budget_tier' => $inspiration['budget_tier'] ?: ($filters['budget_tier'] ?? null),
+        ], fn ($value): bool => $value !== null && $value !== '');
+
+        try {
+            $limit = max(1, (int) config('recommendations.inspiration.semantic_candidate_limit', 50));
+            $results = $this->semanticSearch->search($query, $limit, $semanticFilters);
+        } catch (Throwable) {
+            return [
+                'used' => false,
+                'query' => $query,
+                'candidate_ids' => [],
+                'scores' => [],
+            ];
+        }
+
+        $scores = collect($results)
+            ->mapWithKeys(function (object $row): array {
+                $placeId = (int) ($row->place_id ?? 0);
+
+                return $placeId > 0 ? [$placeId => round((float) ($row->semantic_similarity ?? 0.0), 4)] : [];
+            })
+            ->all();
+
+        return [
+            'used' => $scores !== [],
+            'query' => $query,
+            'candidate_ids' => array_keys($scores),
+            'scores' => $scores,
+        ];
+    }
+
+    private function buildSemanticQuery(array $inspiration): string
+    {
+        $fragments = [];
+        foreach ([
+            'travel_motivation' => 'دافع السفر',
+            'environment_preference' => 'تفضيل البيئة',
+            'weather_preference' => 'الطقس المفضل',
+            'exploration_level' => 'مستوى الاستكشاف',
+            'budget_tier' => 'الميزانية',
+            'notes' => 'ملاحظات',
+            'city' => 'المدينة',
+            'governorate' => 'المحافظة',
+            'category' => 'التصنيف',
+        ] as $key => $label) {
+            $value = trim((string) ($inspiration[$key] ?? ''));
+            if ($value !== '') {
+                $fragments[] = "{$label}: {$value}";
+            }
+        }
+
+        if ($inspiration['special_interests'] !== []) {
+            $fragments[] = 'الاهتمامات الخاصة: '.implode(', ', $inspiration['special_interests']);
+        }
+        if (trim((string) ($inspiration['query_text'] ?? '')) !== '') {
+            $fragments[] = 'نص المحادثة: '.trim((string) $inspiration['query_text']);
+        }
+
+        return implode('. ', $fragments);
+    }
+
     private function normalizeWeights(array $weights): array
     {
         $missing = array_values(array_diff(self::REQUIRED_WEIGHTS, array_keys($weights)));
@@ -333,7 +500,7 @@ class RecommendationScoringEngine
         return $algorithms[$algorithmVersion];
     }
 
-    private function emptyResult(string $algorithmVersion, array $algorithm, array $analysis): array
+    private function emptyResult(string $algorithmVersion, array $algorithm, array $analysis, array $semanticContext = []): array
     {
         return [
             'algorithm_version' => $algorithmVersion,
@@ -341,6 +508,9 @@ class RecommendationScoringEngine
             'interaction_weights_version' => $analysis['interaction_weights_version'],
             'user_state' => $analysis['user_state'],
             'profile_confidence' => $analysis['confidence'],
+            'inspiration_used' => (bool) ($semanticContext['used'] ?? false),
+            'semantic_query' => $semanticContext['query'] ?? null,
+            'semantic_candidate_count' => count($semanticContext['candidate_ids'] ?? []),
             'items' => collect(),
         ];
     }

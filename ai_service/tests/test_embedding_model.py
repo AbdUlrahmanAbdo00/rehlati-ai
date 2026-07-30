@@ -9,7 +9,7 @@ class FakeVector:
         return [0.25, 0.5, 0.75]
 
 
-def test_bge_m3_loads_once_and_generates_normalized_dense_vectors(monkeypatch) -> None:
+def test_bge_m3_loads_once_and_generates_normalized_dense_vectors(monkeypatch, tmp_path) -> None:
     created_models = []
 
     class FakeSentenceTransformer:
@@ -27,7 +27,9 @@ def test_bge_m3_loads_once_and_generates_normalized_dense_vectors(monkeypatch) -
         "sentence_transformers",
         SimpleNamespace(SentenceTransformer=FakeSentenceTransformer),
     )
-    provider = BgeM3EmbeddingProvider("BAAI/bge-m3", "bge-m3-v1")
+    model_path = tmp_path / "fake-bge-m3"
+    model_path.mkdir(parents=True, exist_ok=True)
+    provider = BgeM3EmbeddingProvider("BAAI/bge-m3", "bge-m3-v1", str(model_path))
 
     provider.load()
     provider.load()

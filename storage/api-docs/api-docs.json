@@ -7,7 +7,7 @@
     },
     "servers": [
         {
-            "url": "/api",
+            "url": "http://localhost:8080/api",
             "description": "Local development server"
         }
     ],
@@ -918,6 +918,147 @@
                         "bearerAuth": []
                     }
                 ]
+            }
+        },
+        "/embeddings/search": {
+            "get": {
+                "tags": [
+                    "Embeddings"
+                ],
+                "summary": "Find the most similar places by embedding only",
+                "description": "Runs an exact cosine search against stored place embeddings without recommendation reranking.",
+                "operationId": "c90be03c1479a0e96ac69068af768d32",
+                "parameters": [
+                    {
+                        "name": "query",
+                        "in": "query",
+                        "description": "Natural-language text to compare against stored embeddings",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "example": "أريد مكان أثري قديم وهادئ للتصوير"
+                        }
+                    },
+                    {
+                        "name": "limit",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "default": 10,
+                            "maximum": 50,
+                            "minimum": 1,
+                            "example": 10
+                        }
+                    },
+                    {
+                        "name": "city",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "example": "Damascus"
+                        }
+                    },
+                    {
+                        "name": "governorate",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "example": "Damascus"
+                        }
+                    },
+                    {
+                        "name": "category",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "example": "Historical"
+                        }
+                    },
+                    {
+                        "name": "budget_tier",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "free",
+                                "low",
+                                "medium",
+                                "high"
+                            ],
+                            "example": "medium"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Semantic search results ordered by similarity",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "query": {
+                                            "type": "string",
+                                            "example": "أريد مكان أثري قديم وهادئ للتصوير"
+                                        },
+                                        "limit": {
+                                            "type": "integer",
+                                            "example": 10
+                                        },
+                                        "candidate_count": {
+                                            "type": "integer",
+                                            "example": 10
+                                        },
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "properties": {
+                                                    "place_id": {
+                                                        "type": "integer",
+                                                        "example": 149
+                                                    },
+                                                    "semantic_similarity": {
+                                                        "type": "number",
+                                                        "format": "float",
+                                                        "example": 0.9432
+                                                    },
+                                                    "retrieval_method": {
+                                                        "type": "string",
+                                                        "example": "exact_cosine"
+                                                    },
+                                                    "model_name": {
+                                                        "type": "string",
+                                                        "example": "BAAI/bge-m3"
+                                                    },
+                                                    "model_version": {
+                                                        "type": "string",
+                                                        "example": "bge-m3-v1"
+                                                    },
+                                                    "place": {
+                                                        "description": "PlaceResource object",
+                                                        "type": "object"
+                                                    }
+                                                },
+                                                "type": "object"
+                                            }
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthenticated"
+                    },
+                    "422": {
+                        "description": "Validation error"
+                    }
+                }
             }
         },
         "/favorites": {
@@ -2066,6 +2207,64 @@
                         }
                     },
                     {
+                        "name": "inspiration_text",
+                        "in": "query",
+                        "description": "Free-form inspiration text coming from the chat layer or user prompt",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "example": "I want green mountains, photography, and a medium budget"
+                        }
+                    },
+                    {
+                        "name": "inspiration",
+                        "in": "query",
+                        "description": "Structured inspiration context used to build semantic retrieval text",
+                        "required": false,
+                        "schema": {
+                            "properties": {
+                                "travel_motivation": {
+                                    "type": "string",
+                                    "example": "relaxation"
+                                },
+                                "environment_preference": {
+                                    "type": "string",
+                                    "example": "green mountains"
+                                },
+                                "weather_preference": {
+                                    "type": "string",
+                                    "example": "winter and snow"
+                                },
+                                "exploration_level": {
+                                    "type": "string",
+                                    "example": "hidden gems"
+                                },
+                                "special_interests": {
+                                    "type": "array",
+                                    "items": {
+                                        "type": "string",
+                                        "example": "photography"
+                                    }
+                                },
+                                "budget_tier": {
+                                    "type": "string",
+                                    "enum": [
+                                        "free",
+                                        "low",
+                                        "medium",
+                                        "high"
+                                    ],
+                                    "example": "medium"
+                                },
+                                "query_text": {
+                                    "type": "string",
+                                    "example": "I want a scenic trip away from work pressure"
+                                }
+                            },
+                            "type": "object"
+                        }
+                    },
+                    {
                         "name": "X-Request-UUID",
                         "in": "header",
                         "description": "Optional correlation UUID; Laravel generates one when omitted",
@@ -2167,6 +2366,19 @@
                                             "format": "float",
                                             "example": 0.72
                                         },
+                                        "inspiration_used": {
+                                            "type": "boolean",
+                                            "example": true
+                                        },
+                                        "semantic_query": {
+                                            "type": "string",
+                                            "example": "دافع السفر: relaxation. تفضيل البيئة: green mountains. ...",
+                                            "nullable": true
+                                        },
+                                        "semantic_candidate_count": {
+                                            "type": "integer",
+                                            "example": 12
+                                        },
                                         "fallback_used": {
                                             "type": "boolean",
                                             "example": false
@@ -2242,6 +2454,21 @@
                                                                 "type": "number",
                                                                 "format": "float",
                                                                 "example": 0.86
+                                                            },
+                                                            "semantic_match": {
+                                                                "type": "number",
+                                                                "format": "float",
+                                                                "example": 0.91
+                                                            },
+                                                            "semantic_weight": {
+                                                                "type": "number",
+                                                                "format": "float",
+                                                                "example": 0.25
+                                                            },
+                                                            "semantic_boost": {
+                                                                "type": "number",
+                                                                "format": "float",
+                                                                "example": 0.23
                                                             },
                                                             "diversity_bonus": {
                                                                 "type": "number",
@@ -2979,6 +3206,10 @@
         {
             "name": "Chat Sessions",
             "description": "Manage AI chat sessions for the authenticated user"
+        },
+        {
+            "name": "Embeddings",
+            "description": "Direct semantic search endpoints based on raw embeddings and cosine similarity"
         },
         {
             "name": "Favorites",

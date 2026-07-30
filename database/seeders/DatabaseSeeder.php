@@ -8,9 +8,16 @@ class DatabaseSeeder extends Seeder
 {
     public function run(): void
     {
-        $this->call([
-            UserSeeder::class,
-            PlacesSeeder::class,
-        ]);
+        $autoRefresh = config('ai.embeddings.auto_refresh');
+        config()->set('ai.embeddings.auto_refresh', false);
+
+        try {
+            $this->call([
+                UserSeeder::class,
+                PlacesSeeder::class,
+            ]);
+        } finally {
+            config()->set('ai.embeddings.auto_refresh', $autoRefresh);
+        }
     }
 }

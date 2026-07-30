@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Contracts\PlaceSemanticSearch;
 use App\Models\Place;
 use App\Models\User;
 use App\Models\UserInteraction;
@@ -349,5 +350,96 @@ class RecommendationTest extends TestCase
         $this->assertSame(2, $historicalItem['raw_rank']);
         $this->assertSame(3, $historicalItem['final_rank']);
         $this->assertContains('category_diversity', $natureItem['reason_codes']);
+    }
+
+    public function test_inspiration_context_is_accepted_by_the_recommendations_endpoint(): void
+    {
+        $user = User::factory()->create();
+
+        $nature = $this->approvedPlace([
+            'category' => 'Nature',
+            'google_rating' => 3.5,
+            'popularity_score' => 55,
+            'budget_tier' => 'medium',
+            'scores' => [
+                'history_score' => 20,
+                'nature_score' => 80,
+                'family_score' => 30,
+                'romantic_score' => 20,
+                'culture_score' => 30,
+                'food_score' => 20,
+                'shopping_score' => 10,
+                'photography_score' => 85,
+                'adventure_score' => 70,
+                'crowdedness_score' => 25,
+            ],
+        ]);
+        $historical = $this->approvedPlace([
+            'category' => 'Historical',
+            'google_rating' => 3.5,
+            'popularity_score' => 55,
+            'budget_tier' => 'medium',
+            'scores' => [
+                'history_score' => 80,
+                'nature_score' => 20,
+                'family_score' => 30,
+                'romantic_score' => 20,
+                'culture_score' => 30,
+                'food_score' => 20,
+                'shopping_score' => 10,
+                'photography_score' => 30,
+                'adventure_score' => 20,
+                'crowdedness_score' => 25,
+            ],
+        ]);
+
+        $fakeSemanticSearch = new class($nature->id, $historical->id) implements PlaceSemanticSearch {
+            public array $lastCall = [];
+
+            public function __construct(
+                private readonly int $natureId,
+                private readonly int $historicalId,
+            ) {}
+
+            public function search(string $query, int $limit = 20, array $filters = []): \Illuminate\Support\Collection
+            {
+                $this->lastCall = compact('query', 'limit', 'filters');
+
+                return collect([
+                    (object) [
+                        'place_id' => $this->natureId,
+                        'semantic_similarity' => 0.96,
+                    ],
+                    (object) [
+                        'place_id' => $this->historicalId,
+                        'semantic_similarity' => 0.18,
+                    ],
+                ]);
+            }
+        };
+
+        $this->app->instance(PlaceSemanticSearch::class, $fakeSemanticSearch);
+
+        $query = http_build_query([
+            'inspiration_text' => 'I want green mountains, photography, and a medium budget trip away from work pressure',
+            'inspiration' => [
+                'travel_motivation' => 'relaxation',
+                'environment_preference' => 'green mountains',
+                'weather_preference' => 'sunny and warm',
+                'exploration_level' => 'hidden gems',
+                'special_interests' => ['photography'],
+                'budget_tier' => 'medium',
+            ],
+        ]);
+
+        $response = $this->getJson('/api/recommendations?'.$query, $this->jwtHeaders($user));
+
+        $response->assertOk()
+            ->assertJsonPath('inspiration_used', true)
+            ->assertJsonPath('semantic_candidate_count', 2)
+            ->assertJsonPath('data.0.place.id', $nature->id)
+            ->assertJsonPath('data.0.score_breakdown.semantic_match', 0.96);
+        $this->assertStringContainsString('green mountains', (string) $response->json('semantic_query'));
+        $this->assertSame('medium', $fakeSemanticSearch->lastCall['filters']['budget_tier'] ?? null);
     }
 }
