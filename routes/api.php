@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\API\Admin\AdminPlaceController;
 use App\Http\Controllers\API\AuthController;
+use App\Http\Controllers\API\Admin\AdminPlaceMediaController;
 use App\Http\Controllers\API\EmbeddingSearchController;
 use App\Http\Controllers\API\ChatMessageController;
 use App\Http\Controllers\API\ChatSessionController;
@@ -28,6 +29,7 @@ Route::prefix('auth')->group(function (): void {
 Route::get('governorates', [GovernorateController::class, 'index']);
 Route::get('places/search', [PlaceController::class, 'search']);
 Route::get('places/{place}/ratings', [PlaceRatingController::class, 'index'])->whereNumber('place');
+Route::get('places/{place}/media', [PlaceController::class, 'media'])->whereNumber('place');
 Route::get('places/{id}', [PlaceController::class, 'show'])->whereNumber('id');
 Route::get('places', [PlaceController::class, 'index']);
 Route::get('embeddings/search', [EmbeddingSearchController::class, 'index'])
@@ -89,6 +91,13 @@ Route::prefix('admin')
     ->group(function (): void {
         Route::post('places', [AdminPlaceController::class, 'store']);
         Route::get('places/pending', [AdminPlaceController::class, 'pendingPlaces']);
-        Route::patch('places/{id}/approve', [AdminPlaceController::class, 'approve'])->whereNumber('id');
-        Route::patch('places/{id}', [AdminPlaceController::class, 'update'])->whereNumber('id');
-    });
+    Route::patch('places/{id}/approve', [AdminPlaceController::class, 'approve'])->whereNumber('id');
+    Route::patch('places/{id}', [AdminPlaceController::class, 'update'])->whereNumber('id');
+    Route::post('places/{place}/media', [AdminPlaceMediaController::class, 'store'])->whereNumber('place');
+    Route::patch('places/{place}/media/{media}/primary', [AdminPlaceMediaController::class, 'makePrimary'])
+        ->whereNumber('place')
+        ->whereNumber('media');
+    Route::delete('places/{place}/media/{media}', [AdminPlaceMediaController::class, 'destroy'])
+        ->whereNumber('place')
+        ->whereNumber('media');
+});

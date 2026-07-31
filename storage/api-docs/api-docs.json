@@ -282,6 +282,180 @@
                 ]
             }
         },
+        "/admin/places/{place}/media": {
+            "post": {
+                "tags": [
+                    "Admin Place Media"
+                ],
+                "summary": "Queue a remote video for Cloudinary upload",
+                "description": "Accepts a temporary or direct video URL, creates a pending media record, and queues a background upload to Cloudinary.",
+                "operationId": "391e67adac5ca28389e2cd6e5d263bf7",
+                "parameters": [
+                    {
+                        "name": "place",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "example": 1
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "required": [
+                                    "source_url"
+                                ],
+                                "properties": {
+                                    "source_url": {
+                                        "type": "string",
+                                        "format": "url",
+                                        "example": "https://example.com/video.mp4"
+                                    },
+                                    "caption": {
+                                        "type": "string",
+                                        "example": "A short sunset clip",
+                                        "nullable": true
+                                    },
+                                    "is_primary": {
+                                        "type": "boolean",
+                                        "example": false,
+                                        "nullable": true
+                                    },
+                                    "sort_order": {
+                                        "type": "integer",
+                                        "example": 0,
+                                        "nullable": true
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "202": {
+                        "description": "Upload queued"
+                    },
+                    "401": {
+                        "description": "Unauthenticated"
+                    },
+                    "403": {
+                        "description": "Forbidden"
+                    },
+                    "404": {
+                        "description": "Place not found"
+                    },
+                    "422": {
+                        "description": "Validation error"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/admin/places/{place}/media/{media}/primary": {
+            "patch": {
+                "tags": [
+                    "Admin Place Media"
+                ],
+                "summary": "Set a video as the primary media for a place",
+                "operationId": "a89d22982ce6f63d7798e1bc2e08e838",
+                "parameters": [
+                    {
+                        "name": "place",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "example": 1
+                        }
+                    },
+                    {
+                        "name": "media",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "example": 12
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Primary media updated"
+                    },
+                    "401": {
+                        "description": "Unauthenticated"
+                    },
+                    "403": {
+                        "description": "Forbidden"
+                    },
+                    "404": {
+                        "description": "Place or media not found"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/admin/places/{place}/media/{media}": {
+            "delete": {
+                "tags": [
+                    "Admin Place Media"
+                ],
+                "summary": "Delete a place video from Cloudinary and the database",
+                "operationId": "caa4124011b5695a29ed2b5aa3781c66",
+                "parameters": [
+                    {
+                        "name": "place",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "example": 1
+                        }
+                    },
+                    {
+                        "name": "media",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "example": 12
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Media deleted"
+                    },
+                    "401": {
+                        "description": "Unauthenticated"
+                    },
+                    "403": {
+                        "description": "Forbidden"
+                    },
+                    "404": {
+                        "description": "Place or media not found"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
         "/auth/login": {
             "post": {
                 "tags": [
@@ -1571,6 +1745,35 @@
                 "responses": {
                     "200": {
                         "description": "Place detail object"
+                    },
+                    "404": {
+                        "description": "Place not found or not approved"
+                    }
+                }
+            }
+        },
+        "/places/{id}/media": {
+            "get": {
+                "tags": [
+                    "Places"
+                ],
+                "summary": "List public media for a place",
+                "description": "Returns ready videos for a single approved place, ordered by primary flag and sort order.",
+                "operationId": "ff731f5b29fa089d3aefc127ca3e2210",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "example": 1
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Place media list"
                     },
                     "404": {
                         "description": "Place not found or not approved"
@@ -3194,6 +3397,10 @@
         {
             "name": "Admin Places",
             "description": "Admin-only place endpoints"
+        },
+        {
+            "name": "Admin Place Media",
+            "description": "Admin-only place video upload endpoints"
         },
         {
             "name": "Auth",

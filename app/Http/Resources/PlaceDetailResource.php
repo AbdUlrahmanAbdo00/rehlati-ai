@@ -58,6 +58,7 @@ class PlaceDetailResource extends JsonResource
 
             // Relations
             'images' => PlaceImageResource::collection($this->whenLoaded('images')),
+            'media' => PlaceMediaResource::collection($this->whenLoaded('media')),
             'tags' => $this->whenLoaded('tags', fn () => $this->tags->map(fn ($t) => [
                 'tag' => $t->tag,
                 'tag_type' => $t->tag_type,

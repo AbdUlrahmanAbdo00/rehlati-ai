@@ -106,6 +106,16 @@ class Place extends Model
         return $this->hasMany(PlaceReel::class)->orderByDesc('likes_count');
     }
 
+    public function media()
+    {
+        return $this->hasMany(PlaceMedia::class)
+            ->where('media_type', 'video')
+            ->where('status', PlaceMedia::STATUS_READY)
+            ->orderByDesc('is_primary')
+            ->orderBy('sort_order')
+            ->orderByDesc('id');
+    }
+
     public function aiTips()
     {
         return $this->hasOne(PlaceAiTip::class);

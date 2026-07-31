@@ -5,9 +5,11 @@ namespace App\Http\Controllers\API;
 use App\Enums\RecommendationInteractionType;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\PlaceDetailResource;
+use App\Http\Resources\PlaceMediaResource;
 use App\Http\Resources\PlaceResource;
 use App\Models\Place;
 use App\Models\PlaceImage;
+use App\Models\PlaceMedia;
 use App\Services\ImageUploadService;
 use App\Services\Recommendations\InteractionService;
 use Illuminate\Http\JsonResponse;
@@ -145,7 +147,7 @@ class PlaceController extends Controller
     public function show(Request $request, int $id): JsonResponse
     {
         $place = Place::where('status', 'Approved')
-            ->with(['images', 'tags', 'demographics', 'openingHours', 'aiTips', 'ratings'])
+            ->with(['images', 'media', 'tags', 'demographics', 'openingHours', 'aiTips', 'ratings'])
             ->findOrFail($id);
 
         if ($user = auth('api')->user()) {
@@ -161,6 +163,37 @@ class PlaceController extends Controller
         }
 
         return response()->json(['data' => new PlaceDetailResource($place)]);
+    }
+
+    /**
+     * @OA\Get(
+     *     path="/places/{id}/media",
+     *     tags={"Places"},
+     *     summary="List public media for a place",
+     *     description="Returns ready videos for a single approved place, ordered by primary flag and sort order.",
+     *     @OA\Parameter(name="id", in="path", required=true, @OA\Schema(type="integer", example=1)),
+     *     @OA\Response(response=200, description="Place media list"),
+     *     @OA\Response(response=404, description="Place not found or not approved")
+     * )
+     */
+    public function media(int $id): JsonResponse
+    {
+        $place = Place::query()
+            ->where('status', 'Approved')
+            ->findOrFail($id);
+
+        $media = PlaceMedia::query()
+            ->where('place_id', $place->id)
+            ->where('media_type', 'video')
+            ->where('status', PlaceMedia::STATUS_READY)
+            ->orderByDesc('is_primary')
+            ->orderBy('sort_order')
+            ->orderByDesc('id')
+            ->get();
+
+        return response()->json([
+            'data' => PlaceMediaResource::collection($media),
+        ]);
     }
 
     /**
